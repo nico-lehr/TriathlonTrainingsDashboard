@@ -81,21 +81,33 @@ function mLoadSeries() {
   return out;
 }
 
-// Erholung in % aus HRV, Ruhepuls und Schlaf (Garmin) im Vergleich zum
-// eigenen 30-Tage-Mittel, dazu Garmins Trainingsbereitschaft. Warnzeichen der
-// Uhr (erhöhte Handgelenktemperatur, schnellere Atmung im Schlaf) ziehen ab,
-// ebenso der Erholungs-Check (Muskelkater, Energie, Verletzung). Ohne
-// Garmin-Daten nur aus dem Erholungs-Check.
+// Erholung in %. Mit heutigen Garmin-Werten: die AKTUELLE Trainingsbereitschaft
+// (darin stecken HRV, Schlaf, Erholungszeit und Belastung schon drin) zu 65 %
+// und der aktuelle Body-Battery-Stand zu 35 % - beide rechnet die Uhr über den
+// Tag neu (nach dem Training, bei Stress, beim Ausruhen), der Ring läuft also
+// mit. Ohne heutige Werte (früh morgens, Uhr nicht synchronisiert): wie
+// bisher aus HRV, Ruhepuls und Schlaf gegen das eigene 30-Tage-Mittel.
+// Warnzeichen der Uhr (erhöhte Handgelenktemperatur, schnellere Atmung im
+// Schlaf) und der Erholungs-Check (Muskelkater, Energie, Verletzung) ziehen
+// ab. Ohne Garmin-Daten nur aus dem Erholungs-Check.
+const M_REC_READY_WEIGHT = 0.65, M_REC_BATTERY_WEIGHT = 0.35;
+
 function mRecovery() {
   const parts = [];
   const hrv = typeof wellnessDeviation === "function" ? wellnessDeviation("hrv_ms") : null;
   const rhr = typeof wellnessDeviation === "function" ? wellnessDeviation("resting_hr") : null;
-  const sleep = typeof latestWellness === "function" ? latestWellness("sleep_min", 2) : null;
-  if (hrv) parts.push([0.5, Math.max(0, Math.min(100, 72 + hrv.deltaPct * 2.5))]);
-  if (rhr) parts.push([0.25, Math.max(0, Math.min(100, 72 - rhr.deltaPct * 4))]);
-  if (sleep) parts.push([0.25, Math.max(0, Math.min(100, (sleep.value / 480) * 90))]);
-  const ready = typeof latestWellness === "function" ? latestWellness("readiness_score", 1) : null;
-  if (ready) parts.push([0.35, ready.value]);
+  const live = typeof wellnessLiveToday === "function" ? wellnessLiveToday() : null;
+  if (live) {
+    if (live.ready != null) parts.push([M_REC_READY_WEIGHT, live.ready]);
+    if (live.battery != null) parts.push([M_REC_BATTERY_WEIGHT, live.battery]);
+  } else {
+    const sleep = typeof latestWellness === "function" ? latestWellness("sleep_min", 2) : null;
+    if (hrv) parts.push([0.5, Math.max(0, Math.min(100, 72 + hrv.deltaPct * 2.5))]);
+    if (rhr) parts.push([0.25, Math.max(0, Math.min(100, 72 - rhr.deltaPct * 4))]);
+    if (sleep) parts.push([0.25, Math.max(0, Math.min(100, (sleep.value / 480) * 90))]);
+    const ready = typeof latestWellness === "function" ? latestWellness("readiness_score", 1) : null;
+    if (ready) parts.push([0.35, ready.value]);
+  }
   const temp = typeof latestWellness === "function" ? latestWellness("skin_temp_dev_c", 1) : null;
   const resp = typeof wellnessDeviation === "function" ? wellnessDeviation("resp_sleep") : null;
   const signs = typeof planWellnessSigns === "function" && typeof planWellnessInput === "function" ? planWellnessSigns(planWellnessInput(), todayStr()) : [];
@@ -114,7 +126,21 @@ function mRecovery() {
     hrv: hrv ? Math.round(hrv.value) : null,
     rhr: rhr ? Math.round(rhr.value) : (typeof latestWellness === "function" && latestWellness("resting_hr") ? Math.round(latestWellness("resting_hr").value) : null),
     fromGarmin: parts.length > 0,
+    live,
   };
+}
+
+// Zeile unter dem Erholungs-Ring: woraus der Wert gerade besteht.
+function mRecoverySub(rec) {
+  if (!rec) return "keine Daten";
+  if (!rec.fromGarmin) return "aus dem Check";
+  const l = rec.live;
+  if (l) {
+    // Zwei kurze Zeilen, damit nichts mitten im Wert umbricht
+    const second = [l.battery != null ? `Akku ${Math.round(l.battery)}` : null, l.at ? `${l.ready != null && l.battery == null ? "Stand " : ""}${l.at}` : null].filter(Boolean).join(" · ");
+    return [l.ready != null ? `Bereit ${Math.round(l.ready)}` : null, second].filter(Boolean).join("\n");
+  }
+  return `HRV ${rec.hrv ?? "–"} · Puls ${rec.rhr ?? "–"}`;
 }
 
 // Kleine Zeile unter den Ringen: Nachtwerte der Uhr, falls vorhanden.
@@ -123,8 +149,14 @@ function mNightValues() {
   const v = (f, days = 2) => latestWellness(f, days);
   const n = (x, d) => mNum(x, d);
   const items = [];
+  // Morgenwert der Trainingsbereitschaft (der aktuelle steht unter dem Ring),
+  // dazu die nachts geladene Body Battery und die HRV.
   const ready = v("readiness_score");
-  if (ready) items.push(["Bereitschaft", `${Math.round(ready.value)}`, ready.value < 25 ? "bad" : ""]);
+  if (ready) items.push(["Bereit morgens", `${Math.round(ready.value)}`, ready.value < 25 ? "bad" : ""]);
+  const charged = v("body_battery_charged", 1);
+  if (charged) items.push(["Akku geladen", `+${Math.round(charged.value)}`, charged.value < 25 ? "bad" : ""]);
+  const hrvN = v("hrv_ms");
+  if (hrvN) items.push(["HRV", `${Math.round(hrvN.value)} ms`, ""]);
   const temp = v("skin_temp_dev_c");
   if (temp) items.push(["Temperatur", `${temp.value >= 0 ? "+" : "−"}${n(Math.abs(temp.value), 1)} °C`, temp.value >= 0.8 ? "bad" : ""]);
   const resp = v("resp_sleep");
@@ -140,7 +172,9 @@ function mNightValues() {
   return `<div class="m-night">${items.map(([l, val, cls]) => `<span class="${cls}"><small>${l}</small>${val}</span>`).join("")}</div>`;
 }
 
-function mVerdict(rec, plannedHard) {
+// doneToday: heute schon trainiert - dann geht es ums Erholen, nicht mehr
+// darum, ob das Training passt (der Ring sinkt nach dem Training ja gewollt).
+function mVerdict(rec, plannedHard, doneToday = false) {
   if (!rec) return { cls: "neutral", text: "Füll den Erholungs-Check im Coach aus – dann sage ich dir, was heute passt." };
   // Warnzeichen der Uhr gehen vor: ein guter Gesamtwert soll sie nicht überdecken.
   if (rec.signs && rec.signs.length) {
@@ -151,6 +185,11 @@ function mVerdict(rec, plannedHard) {
     const sick = /temperatur|atmest/.test(sorted[0]);
     return { cls: rec.score >= 45 ? "warn" : "bad",
       text: `${first}${more ? ` – dazu ${more === 1 ? "ein weiteres Warnzeichen" : `${more} weitere Warnzeichen`}` : ""}. ${sick ? "Kann ein beginnender Infekt sein – heute lieber locker oder Pause." : "Heute lieber locker."}` };
+  }
+  if (doneToday) {
+    if (rec.score >= 60) return { cls: "good", text: "Training heute erledigt – du bist noch gut bei Kräften." };
+    if (rec.score >= 35) return { cls: "warn", text: "Training heute erledigt – jetzt erholen: essen, trinken, früh schlafen." };
+    return { cls: "bad", text: "Training heute erledigt und der Akku ist leer – heute nur noch ausruhen." };
   }
   if (rec.score >= 70) return { cls: "good", text: plannedHard ? "Gut erholt – die harte Einheit heute passt." : "Gut erholt – du kannst heute gut trainieren." };
   if (rec.score >= 45) return { cls: "warn", text: plannedHard ? "Mittel erholt – harte Einheit lieber etwas kürzer." : "Mittel erholt – heute eher locker." };
@@ -258,7 +297,8 @@ function mRenderHeute() {
   const planned = mPlannedOn(today).filter(p => p.status !== "uebersprungen");
   const main = planned.find(p => p.sport !== "Mobility") || null;
   const mob = planned.find(p => p.sport === "Mobility") || null;
-  const verdict = mVerdict(rec, main && main.intensity === "hart");
+  const doneToday = !!(rec && rec.live) && mAllWorkouts().some(w => !w.is_summary && localDateStr(w._date) === today && (w.duration_min || 0) >= 15);
+  const verdict = mVerdict(rec, main && main.intensity === "hart", doneToday);
 
   // Woche
   const mon = mMonday(now);
@@ -274,7 +314,7 @@ function mRenderHeute() {
 
   const rings = `<div class="m-rings">
       <div class="m-ring-col">${mRing(rec ? rec.score / 100 : 0, "var(--m-r1)", rec ? `${rec.score}<span class="m-unit">%</span>` : "–", "Erholung")}
-        <span class="m-ring-sub">${rec && rec.fromGarmin ? `HRV ${rec.hrv ?? "–"} · Puls ${rec.rhr ?? "–"}` : rec ? "aus dem Check" : "keine Daten"}</span></div>
+        <span class="m-ring-sub">${mEsc(mRecoverySub(rec)).replace(/\n/g, "<br>")}</span></div>
       <div class="m-ring-col">${mRing(doneMin / targetMin, "var(--m-r2)", mNum(doneMin / 60, 1), `von ${mNum(targetMin / 60, 1)} h`)}
         <span class="m-ring-sub">Woche</span></div>
       <div class="m-ring-col">${mRing(sleep ? sleep.value / 480 : 0, "var(--m-r3)", sleep ? `${Math.floor(sleep.value / 60)}:${String(Math.round(sleep.value % 60)).padStart(2, "0")}` : "–", "Schlaf")}

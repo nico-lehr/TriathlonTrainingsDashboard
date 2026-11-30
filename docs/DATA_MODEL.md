@@ -308,6 +308,10 @@ const WELLNESS = {
       hrv_baseline_low: 55, hrv_baseline_high: 78, // Garmins Normbereich
       resting_hr: 48,
       body_battery_high: 88, body_battery_low: 25,
+      body_battery_now: 38, body_battery_at: "2026-09-10T15:05", // neuester Stand (Ortszeit)
+      readiness_score: 72, readiness_level: "HIGH",  // Trainingsbereitschaft nach dem Aufwachen
+      readiness_now: 44, readiness_now_level: "LOW", // neuester Wert - Garmin rechnet über den Tag neu
+      readiness_at: "2026-09-10T14:32",
       weight_kg: 72.4, body_fat_pct: 18.2, muscle_mass_kg: 31.5,
       steps: 11230,
       kcal_total: 2950, kcal_active: 1240, kcal_bmr: 1710, // Tageszusammenfassung (Energie & Bedarf)

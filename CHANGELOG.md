@@ -4,6 +4,17 @@ Jede Version hat hier einen Abschnitt `## <Versionsnummer>` (genau wie in der
 Datei `VERSION`). Der Text darunter erscheint auf GitHub als Release-Text und
 im Dashboard unter „Was ist neu?“. Neueste Version oben.
 
+## 3.2.2
+
+**Geändert: Erholung läuft über den Tag mit**
+- Der Erholungs-Ring auf der Startseite blieb bisher den ganzen Tag auf dem Morgenwert, weil er vor allem aus Nachtwerten (HRV, Ruhepuls, Schlaf) berechnet wurde.
+- Jetzt nutzt er Garmins aktuelle Trainingsbereitschaft (zählt am meisten) und den aktuellen Body-Battery-Stand. Beide rechnet deine Uhr über den Tag neu – nach dem Training, bei Stress oder beim Ausruhen. Unter dem Ring steht, wie alt der Stand ist.
+- Darunter steht der Morgenwert der Trainingsbereitschaft, wie viel Body Battery nachts geladen wurde und die HRV.
+- Hast du heute schon trainiert, sagt dir die App, wie du dich jetzt am besten erholst, statt „heute locker“ zu empfehlen.
+- Solange die App offen ist, holt sie alle 31 Minuten neue Werte von Garmin (bisher nur beim Öffnen).
+- Auch der Coach kennt jetzt den Morgenwert und den aktuellen Stand.
+- Für die Planung zählt weiter der Morgenwert, damit sich der Plan nicht nach jedem Training ändert.
+
 ## 3.2.1
 
 **Behoben: Pulszonen passen jetzt zu Garmin**

@@ -725,6 +725,41 @@ def find_key(obj, key, depth=3):
     return None
 
 
+def readiness_entries(raw):
+    """Eintraege der Trainingsbereitschaft eines Tages, aeltester zuerst.
+    Garmin rechnet sie mehrmals am Tag neu (nach dem Aufwachen, nach einem
+    Training, laufend ueber den Tag); die Antwort ist eine Liste, neuester
+    Eintrag zuerst. Mit Zeitstempel wird danach sortiert, sonst gilt die
+    Reihenfolge der Antwort."""
+    items = [as_dict(x) for x in (raw if isinstance(raw, list) else [raw])]
+    items = [x for x in items if in_range(num(x.get("score")), 0, 100) is not None]
+    stamp = lambda x: x.get("timestampLocal") or x.get("timestamp")
+    if items and all(isinstance(stamp(x), str) for x in items):
+        return sorted(items, key=stamp)
+    return list(reversed(items))
+
+
+def readiness_fields(raw):
+    """Morgenwert (nach dem Aufwachen - stabil fuer Planung und Morgenbericht)
+    und aktueller Wert der Trainingsbereitschaft samt Uhrzeit."""
+    items = readiness_entries(raw)
+    if not items:
+        return {"readiness_score": None, "readiness_level": None, "readiness_now": None,
+                "readiness_now_level": None, "readiness_at": None}
+    morning = next((x for x in items if x.get("inputContext") == "AFTER_WAKEUP_RESET"), items[0])
+    now = items[-1]
+    at = now.get("timestampLocal") or now.get("timestamp")
+    level = lambda x: x.get("level") if isinstance(x.get("level"), str) else None
+    return {
+        "readiness_score": num(morning.get("score")),
+        "readiness_level": level(morning),
+        "readiness_now": num(now.get("score")),
+        "readiness_now_level": level(now),
+        # Ortszeit ohne Zeitzone, "2026-11-30T14:32" (timestamp ohne "Local" ist UTC)
+        "readiness_at": at[:16] if isinstance(at, str) and now.get("timestampLocal") else None,
+    }
+
+
 def dig(obj, *path):
     for key in path:
         if not isinstance(obj, dict):
@@ -823,8 +858,7 @@ def normalize(cache):
         lb_first = as_dict(next(iter(lb.values()), {})) if isinstance(lb, dict) else {}
 
         summ = as_dict(raw.get("summary"))
-        readiness = raw.get("readiness")
-        readiness = as_dict(readiness[0] if isinstance(readiness, list) and readiness else readiness)
+        readiness = readiness_fields(raw.get("readiness"))
 
         sleep_s = num(sleep_dto.get("sleepTimeSeconds"))
         entry = {
@@ -866,8 +900,8 @@ def normalize(cache):
             "body_battery_charged": in_range(num(find_key(summ, "bodyBatteryChargedValue"), find_key(sleep_raw, "bodyBatteryChange")), 0, 100),
             "intensity_min_moderate": num(find_key(summ, "moderateIntensityMinutes")),
             "intensity_min_vigorous": num(find_key(summ, "vigorousIntensityMinutes")),
-            "readiness_score": in_range(num(readiness.get("score")), 0, 100),
-            "readiness_level": readiness.get("level") if isinstance(readiness.get("level"), str) else None,
+            # readiness_score/_level: Morgenwert; readiness_now/_at: neuester Wert
+            **readiness,
             # Akute (7 Tage) und chronische (4 Wochen) Belastung wie auf der Uhr,
             # dazu das Verhaeltnis (ACWR) - 0,8-1,3 gilt als "optimal".
             "load_acute": in_range(num(acute.get("dailyTrainingLoadAcute")), 0, 5000),
@@ -910,6 +944,10 @@ def normalize(cache):
             continue
         hi = num(find_key(summ, "bodyBatteryHighestValue"), find_key(summ, "bodyBatteryMostRecentValue"))
         lo = num(find_key(summ, "bodyBatteryLowestValue"))
+        # Aktueller Stand (Reserve - mit Uhrzeit kommt er aus dem Verlauf unten)
+        now_v = in_range(num(find_key(summ, "bodyBatteryMostRecentValue")), 0, 100)
+        if now_v is not None:
+            day_entry(ds)["body_battery_now"] = now_v
         if hi is not None or lo is not None:
             e = day_entry(ds)
             if hi is not None:
@@ -953,6 +991,7 @@ def normalize(cache):
         # Ladestand steht an Position 2. Fallback: der letzte Zahlenwert im
         # gueltigen Bereich 0-100, falls Garmin das Format aendert.
         levels = []
+        last = None  # (Zeitstempel ms, Wert) des neuesten Messpunkts
         for p in (item.get("bodyBatteryValuesArray") or []):
             if not isinstance(p, list):
                 continue
@@ -962,10 +1001,17 @@ def normalize(cache):
                             if v is not None and 0 <= v <= 100), None)
             if lvl is not None:
                 levels.append(lvl)
+                t = num(p[0]) if p else None
+                if t is not None and t > 1e12 and (last is None or t >= last[0]):
+                    last = (t, lvl)
         if levels:
             e = day_entry(ds)
             e["body_battery_high"] = max(levels)
             e["body_battery_low"] = min(levels)
+            if last:
+                # Aktueller Stand mit Uhrzeit (Ortszeit), fuer den Erholungs-Ring
+                e["body_battery_now"] = last[1]
+                e["body_battery_at"] = datetime.fromtimestamp(last[0] / 1000).strftime("%Y-%m-%dT%H:%M")
 
     # Gewicht/Koerperzusammensetzung. garminconnect (dateRange): dateWeightList;
     # offizielle API (weight/range): dailyWeightSummaries[].latestWeight.

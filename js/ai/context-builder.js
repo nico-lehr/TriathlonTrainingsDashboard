@@ -52,7 +52,13 @@ function garminRecoveryBits() {
   const ready = latestWellness("readiness_score", 2);
   if (ready) {
     const lvl = latestWellness("readiness_level", 2);
-    wellBits.push(`Trainingsbereitschaft laut Garmin ${Math.round(ready.value)}/100${lvl ? ` (${lvl.value})` : ""}`);
+    wellBits.push(`Trainingsbereitschaft laut Garmin morgens ${Math.round(ready.value)}/100${lvl ? ` (${lvl.value})` : ""}`);
+  }
+  // Über den Tag neu berechnet (sinkt z. B. nach einem Training)
+  const live = typeof wellnessLiveToday === "function" ? wellnessLiveToday() : null;
+  if (live) {
+    const bits = [live.ready != null ? `Trainingsbereitschaft ${Math.round(live.ready)}/100` : null, live.battery != null ? `Body Battery ${Math.round(live.battery)}` : null].filter(Boolean);
+    wellBits.push(`Aktuell${live.at ? ` (Stand ${live.at} Uhr)` : ""}: ${bits.join(", ")}`);
   }
   const temp = latestWellness("skin_temp_dev_c", 3);
   if (temp) wellBits.push(`Handgelenktemperatur nachts ${temp.value >= 0 ? "+" : "−"}${fmtNum(Math.abs(temp.value), 1)} °C ggue. eigenem Normalwert${temp.value >= 0.8 ? " (erhöht - möglicher Infekt)" : ""}`);
@@ -825,7 +831,9 @@ function buildOutlookFacts() {
   const rhr = wellnessDeviation("resting_hr");
   if (rhr) facts.today.push(`Ruhepuls (Garmin, ${fmtDate(new Date(rhr.date + "T00:00:00"))}): ${signed(Math.round(rhr.value - rhr.baseline), 0)} Schläge gegenüber dem eigenen 30-Tage-Mittel`);
   const ready = latestWellness("readiness_score", 2);
-  if (ready) facts.today.push(`Trainingsbereitschaft (Garmin): ${Math.round(ready.value)} von 100`);
+  if (ready) facts.today.push(`Trainingsbereitschaft (Garmin) morgens: ${Math.round(ready.value)} von 100`);
+  const liveNow = typeof wellnessLiveToday === "function" ? wellnessLiveToday() : null;
+  if (liveNow) facts.today.push(`Aktuell${liveNow.at ? ` (Stand ${liveNow.at} Uhr)` : ""}: ${[liveNow.ready != null ? `Trainingsbereitschaft ${Math.round(liveNow.ready)} von 100` : null, liveNow.battery != null ? `Body Battery ${Math.round(liveNow.battery)}` : null].filter(Boolean).join(", ")}`);
   const temp = latestWellness("skin_temp_dev_c", 2);
   if (temp) facts.today.push(`Handgelenktemperatur nachts (Garmin): ${signed(Math.round(temp.value * 10) / 10, 1)} °C gegenüber dem eigenen Normalwert${temp.value >= 0.8 ? " – erhöht, möglicher Infekt" : ""}`);
   const resp = wellnessDeviation("resp_sleep");

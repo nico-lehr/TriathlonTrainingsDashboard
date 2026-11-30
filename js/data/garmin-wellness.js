@@ -48,6 +48,21 @@ function latestWellness(field, maxDaysBack = 14) {
   return null;
 }
 
+// Heutige Live-Werte der Uhr (tools/garmin_sync.py): aktuelle
+// Trainingsbereitschaft und aktueller Body-Battery-Stand - beide rechnet
+// Garmin über den Tag neu. -> { ready, battery, readyMorning, at: "HH:MM" | null }
+// oder null, wenn es für heute noch keinen der beiden Werte gibt.
+function wellnessLiveToday(today) {
+  const key = today || wellnessDateKey(new Date());
+  const d = wellnessDaily()[key] || {};
+  const ready = d.readiness_now ?? d.readiness_score ?? null;
+  const battery = d.body_battery_now ?? null;
+  if (ready == null && battery == null) return null;
+  const times = [ready != null ? d.readiness_at : null, battery != null ? d.body_battery_at : null]
+    .filter(t => typeof t === "string" && t.startsWith(key)).sort();
+  return { ready, battery, readyMorning: d.readiness_score ?? null, at: times.length ? times[times.length - 1].slice(11, 16) : null };
+}
+
 // Verlauf eines Feldes: [{date: Date, value}] aufsteigend. Tage ohne Wert
 // werden ausgelassen (nie als 0 gezaehlt) - dieselbe Regel wie bei
 // averageComparisonStat() in js/analytics/workout-comparison.js.

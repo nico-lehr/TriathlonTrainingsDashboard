@@ -99,9 +99,15 @@ async function autoGarminSync() {
   return data;
 }
 
+// Bleibt die App offen, alle 31 Minuten erneut (knapp über der Server-Sperre
+// von 30 Minuten) - so laufen Body Battery und Trainingsbereitschaft im
+// Erholungs-Ring über den Tag mit.
+const GARMIN_AUTO_REPEAT_MS = 31 * 60 * 1000;
+
 function initGarminAutoSync() {
   autoGarminSync();
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") autoGarminSync(); });
+  setInterval(autoGarminSync, GARMIN_AUTO_REPEAT_MS);
 }
 
 function initGarminSettings() {

@@ -368,6 +368,28 @@ class SyncMitApiTest(TempDirsMixin, unittest.TestCase):
         self.assertIsNone(out["2026-10-05"]["resp_sleep"])
         self.assertIsNone(out["2026-10-05"]["spo2_avg"])
 
+    def test_bereitschaft_morgens_und_aktuell(self):
+        # Garmin: Liste, neuester Eintrag zuerst; mehrere Neuberechnungen am Tag
+        cache = {"days": {"2026-11-30": {"readiness": [
+            {"score": 41, "level": "LOW", "inputContext": "AFTER_POST_EXERCISE_RESET", "timestampLocal": "2026-11-30T14:32:10.0"},
+            {"score": 63, "level": "MODERATE", "inputContext": "UPDATE_REALTIME_VARIABLES", "timestampLocal": "2026-11-30T09:10:00.0"},
+            {"score": 70, "level": "HIGH", "inputContext": "AFTER_WAKEUP_RESET", "timestampLocal": "2026-11-30T06:45:00.0"},
+        ]}}}
+        day = garmin_sync.normalize(cache)["2026-11-30"]
+        self.assertEqual((day["readiness_score"], day["readiness_level"]), (70, "HIGH"))
+        self.assertEqual((day["readiness_now"], day["readiness_now_level"], day["readiness_at"]), (41, "LOW", "2026-11-30T14:32"))
+
+    def test_body_battery_aktueller_stand_mit_uhrzeit(self):
+        t0 = int(datetime(2026, 11, 30, 8, 0).timestamp() * 1000)
+        cache = {"days": {"2026-11-30": {"summary": {"bodyBatteryMostRecentValue": 50}}}, "ranges": {"body_battery": [
+            {"date": "2026-11-30", "bodyBatteryValuesArray": [[t0 + 3600000, "DRAINING", 62, 2], [t0, "ACTIVE", 80, 2]]}]}}
+        day = garmin_sync.normalize(cache)["2026-11-30"]
+        self.assertEqual((day["body_battery_now"], day["body_battery_at"]), (62, "2026-11-30T09:00"))
+        self.assertEqual((day["body_battery_high"], day["body_battery_low"]), (80, 62))
+        # Ohne Verlauf: Wert aus der Tageszusammenfassung, ohne Uhrzeit
+        day = garmin_sync.normalize({"days": {"2026-11-30": {"summary": {"bodyBatteryMostRecentValue": 50}}}})["2026-11-30"]
+        self.assertEqual((day["body_battery_now"], day.get("body_battery_at")), (50, None))
+
     def test_body_battery_aus_verschachtelter_tageszusammenfassung(self):
         cache = {"days": {}, "ranges": {"daily_summaries": {"data": [
             {"calendarDate": "2026-10-02", "bodyBattery": {"bodyBatteryHighestValue": 91, "bodyBatteryLowestValue": 22}}]}}}
