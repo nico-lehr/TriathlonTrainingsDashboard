@@ -256,9 +256,12 @@ async function runPlanCheck({ force = false } = {}) {
     const validate = l => planRuleViolations(l);
 
     if (due.near) {
-      // Was heute schon trainiert wurde (gleiche Sportart), nicht mehr anfassen
+      // Was heute schon trainiert wurde - auch kürzer oder als andere
+      // Sportart (js/analytics/plan-adherence.js) -, nicht mehr anfassen
+      const todayPlans = list.filter(p => p.date === todayKey);
+      const todayOuts = typeof planOutcomes === "function" ? planOutcomes(todayPlans, DATA || [], todayKey) : new Map();
       const doneSports = new Set((DATA || []).filter(w => w._date && localDateStr(w._date) === todayKey).map(w => typeof sportGroup === "function" ? sportGroup(w.sport) : w.sport));
-      const doneIds = list.filter(p => p.date === todayKey && doneSports.has(p.sport)).map(p => p.id);
+      const doneIds = todayPlans.filter(p => doneSports.has(p.sport) || (typeof planOutcomeDone === "function" && planOutcomeDone(todayOuts.get(p)))).map(p => p.id);
       const r = planGuardReadiness(list, { todayKey, gate: signals.gate, signs: signals.signs, strain: signals.strain, skipIds: [...(st.skip[todayKey] || []), ...doneIds] });
       r.changes.forEach(c => { reasons[c.id] = c.reason; });
       list = r.list;

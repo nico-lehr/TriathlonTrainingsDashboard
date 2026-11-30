@@ -166,6 +166,23 @@ function mWorkoutsOn(day) {
   return mAllWorkouts().filter(w => localDateStr(w._date) === k);
 }
 
+// Wurde die Planeinheit gemacht - auch verkürzt oder als anderes Training?
+// (js/analytics/plan-adherence.js). null ohne Abgleich.
+function mPlanOutcome(p) {
+  if (!p || typeof planOutcome !== "function") return null;
+  return planOutcome(p, mWorkoutsOn(new Date(p.date + "T12:00:00")));
+}
+
+// "Erledigt ✓" samt Hinweis, wenn anders als geplant.
+function mDoneNote(p) {
+  const o = mPlanOutcome(p);
+  if (o && planOutcomeDone(o)) {
+    const extra = o.state === "shorter" ? " · kürzer als geplant" : o.state === "other" ? ` · ${planActualText(o.actual)} statt ${p.sport}` : "";
+    return `Erledigt ✓${extra}`;
+  }
+  return p.status === "erledigt" ? "Erledigt ✓" : "";
+}
+
 /* ------------------------------------------------------------ Seiten */
 
 function mHeaderHtml(kicker, title, right = "") {
@@ -272,7 +289,7 @@ function mRenderHeute() {
     const desc = mStepSummary(main) || (main.description || "").split(/[.,\n]/)[0];
     todayCard = `<div class="m-today">${mIcon(main.sport, "lg")}<div class="m-grow"><div class="m-row-title lg">${mEsc(main.title || main.sport)}${main.duration_min ? ` · ${mDur(main.duration_min)}` : ""}${mSwimBit(main)}</div>
         <div class="m-row-meta">${main.intensity ? `<span class="m-tag ${main.intensity}">${mEsc(main.intensity)}</span>` : ""}${mEsc(desc).slice(0, 90)}</div></div></div>
-      <div class="m-actions">${main.status === "erledigt" ? `<span class="m-done-note">Erledigt ✓</span>` : ""}
+      <div class="m-actions">${mDoneNote(main) ? `<span class="m-done-note">${mEsc(mDoneNote(main))}</span>` : ""}
         ${main.sport === "Kraft" && typeof plannedToStrengthSession === "function" && plannedToStrengthSession(main) ? `<button type="button" class="m-btn primary" data-m-act="start-strength" data-id="${mEsc(main.id)}">Mitmachen</button>` : ""}
         <button type="button" class="m-btn ${main.sport === "Kraft" ? "soft" : "primary"}" data-m-act="plan" data-id="${mEsc(main.id)}">${main.sport === "Kraft" ? "Details" : "Ansehen & an Garmin"}</button></div>`;
   } else {
@@ -1050,6 +1067,20 @@ function mNoteParts(text) {
   }).filter(Boolean);
 }
 
+// Status im Plan-Fenster: von Hand gesetzt oder aus den echten Einheiten.
+function mPlanStatusHtml(p) {
+  const o = mPlanOutcome(p);
+  let cls = "", text = "Geplant", sub = "";
+  if (p.status === "uebersprungen") { cls = "bad"; text = "Übersprungen"; }
+  else if (o && planOutcomeDone(o)) {
+    cls = "good"; text = "Erledigt";
+    if (o.state === "shorter") sub = `kürzer: ${Math.round(Number(o.actual.duration_min) || 0)} von ${Math.round(p.duration_min)} min`;
+    if (o.state === "other") sub = `anders: ${planActualText(o.actual)}`;
+  } else if (p.status === "erledigt") { cls = "good"; text = "Erledigt"; }
+  else if (o && o.state === "missed") { text = "Nicht gemacht"; }
+  return `<div class="m-num"><small>Status</small><b class="${cls}">${text}</b>${sub ? `<small class="m-num-sub">${mEsc(sub)}</small>` : ""}</div>`;
+}
+
 function mPlanSheetHtml(p) {
   const date = new Date(p.date + "T12:00:00");
   const today = p.date === todayStr();
@@ -1061,7 +1092,7 @@ function mPlanSheetHtml(p) {
       ${p.duration_min ? `<div class="m-num"><small>Dauer</small><b>${mDur(p.duration_min)}</b></div>` : ""}
       ${mSwimBit(p) ? `<div class="m-num"><small>Strecke</small><b>${fmtSwimMeters(plannedSwimMeters(p))}</b></div>` : ""}
       ${p.intensity ? `<div class="m-num"><small>Intensität</small><b class="m-int ${mEsc(p.intensity)}">${mEsc(p.intensity[0].toUpperCase() + p.intensity.slice(1))}</b></div>` : ""}
-      <div class="m-num"><small>Status</small><b class="${p.status === "erledigt" ? "good" : p.status === "uebersprungen" ? "bad" : ""}">${p.status === "erledigt" ? "Erledigt" : p.status === "uebersprungen" ? "Übersprungen" : "Geplant"}</b></div>
+      ${mPlanStatusHtml(p)}
     </div>`;
 
   let flow = "";

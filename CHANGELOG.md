@@ -14,6 +14,13 @@ im Dashboard unter „Was ist neu?“. Neueste Version oben.
 - **Laufen, Rad, Schwimmen:** wie regelmäßig du die Sportart in den letzten 8 Wochen gemacht hast und wie sich der Wochenumfang entwickelt.
 - Unter „Fitness & Form“, „Trainingsbelastungsverhältnis“, „Trainingsmonotonie“ und „Erholung & Gesundheit“ steht jetzt jeweils eine kurze Ampel-Bewertung. Bei der Erholung werden HRV und Ruhepuls mit deinem eigenen Normalwert verglichen, dazu kommt dein Schlaf.
 
+**Geändert: Training zählt, auch wenn es anders war als geplant**
+- Bisher galt ein geplantes Training für den Coach oft als „nicht gemacht“, wenn du nicht von Hand auf „Erledigt“ getippt hast – vor allem, wenn du eine andere Sportart gemacht hast (z. B. Rad statt Laufen) oder bei Krafttraining.
+- Jetzt gleicht die App dein Training von Garmin automatisch mit dem Plan ab: Gleiche Sportart zählt als gemacht, deutlich kürzer als „gemacht, aber kürzer“ und eine andere Sportart als „anders trainiert“. Nur wenn du an dem Tag gar nichts gemacht hast, gilt es als nicht gemacht.
+- Der Coach sieht das so beim Planen, im Chat und in seinen Auswertungen – er weiß also, dass du trainiert hast, und auch, was du stattdessen gemacht hast.
+- Im Kalender steht bei so einem Tag nur noch dein echtes Training mit Hinweis („statt Lockerer Dauerlauf“ oder „kürzer als geplant“), auf der Startseite und im Plan-Fenster „Erledigt ✓“ samt Hinweis.
+- Der tägliche Plan-Check verändert ein heute schon (anders) gemachtes Training nicht mehr nachträglich. Leistungstests zählen auch ohne Tippen als gemacht, wenn du sie in voller Länge absolviert hast.
+
 ## 3.1.2
 
 **Geändert: Laufen jetzt nach Puls statt nach Pace**

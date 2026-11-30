@@ -33,8 +33,22 @@ function kEntries(k) {
   const done = mWorkoutsOn(day);
   const out = [];
   mGoalsOn(k).forEach(g => out.push({ type: "race", title: g.name, g }));
-  done.forEach(w => out.push({ type: "done", title: w.title || w.name || w.sport, sport: kSportKey(w.sport), min: w.is_summary ? 0 : (w.duration_min || 0), w }));
-  mPlannedOn(k).filter(p => p.status !== "erledigt" || !done.length).forEach(p => out.push({
+  // Geplantes, das (auch verkürzt oder als andere Sportart) gemacht wurde,
+  // steht nur noch als echte Einheit da - mit Hinweis auf den Plan
+  // (js/analytics/plan-adherence.js).
+  const plans = mPlannedOn(k);
+  const outs = typeof planOutcomes === "function" ? planOutcomes(plans, done, todayStr()) : new Map();
+  const noteFor = new Map();
+  const covered = new Set();
+  plans.forEach(p => {
+    const o = outs.get(p.id);
+    if (!o || !o.actual || !planOutcomeDone(o)) return;
+    covered.add(p.id);
+    if (o.state === "shorter") noteFor.set(o.actual, `kürzer als geplant (${kShortDur(Number(p.duration_min) || 0)})`);
+    if (o.state === "other") noteFor.set(o.actual, `statt ${p.title || p.sport}`);
+  });
+  done.forEach(w => out.push({ type: "done", title: w.title || w.name || w.sport, sport: kSportKey(w.sport), min: w.is_summary ? 0 : (w.duration_min || 0), w, note: noteFor.get(w) || "" }));
+  plans.filter(p => !covered.has(p.id) && (p.status !== "erledigt" || !done.length)).forEach(p => out.push({
     type: p.status === "uebersprungen" ? "skip" : p.status === "erledigt" ? "done" : "plan",
     title: p.title || p.sport, sport: p.sport, min: Number(p.duration_min) || 0, p,
   }));
@@ -73,7 +87,7 @@ function kEntryHtml(e, size) {
   if (size === "s") {
     return `<button type="button" class="k-ev ${e.type} s${landed}" style="--c:${color}" ${act}${drag} title="${mEsc(tip)}"><span class="k-ev-t">${mEsc(e.title)}</span></button>`;
   }
-  const meta = [kShortDur(e.min), e.w && e.w.distance_km ? `${mNum(e.w.distance_km, 1)} km` : "", e.p ? mSwimBit(e.p).replace(/^ · /, "") : "", e.p && e.p.intensity ? e.p.intensity : ""].filter(Boolean).join(" · ");
+  const meta = [kShortDur(e.min), e.w && e.w.distance_km ? `${mNum(e.w.distance_km, 1)} km` : "", e.note || "", e.p ? mSwimBit(e.p).replace(/^ · /, "") : "", e.p && e.p.intensity ? e.p.intensity : ""].filter(Boolean).join(" · ");
   const right = e.type === "done" ? `<span class="k-check" aria-label="erledigt">✓</span>` : e.type === "skip" ? `<span class="k-state">übersprungen</span>` : K_GRIP;
   return `<button type="button" class="k-ev ${e.type} l${landed}" style="--c:${color}" ${act}${drag} title="${mEsc(tip)}">${mIcon(e.sport, "sm")}<span class="k-ev-body"><span class="k-ev-t">${mEsc(e.title)}</span>${meta ? `<span class="k-ev-m">${mEsc(meta)}</span>` : ""}</span>${right}</button>`;
 }

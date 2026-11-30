@@ -46,12 +46,23 @@ function perfDayShift(key, n) {
 }
 const perfDayDiff = (a, b) => Math.round((new Date(b + "T00:00:00") - new Date(a + "T00:00:00")) / 86400000);
 
+// Test gemacht? Von Hand "erledigt" oder am Testtag dieselbe Sportart in
+// (fast) voller Länge trainiert (js/analytics/plan-adherence.js) - ein
+// verkürzter Test oder eine andere Sportart ist kein Test.
+function perfTestDoneSet(planned, history) {
+  const tests = (planned || []).filter(p => p.perfTest);
+  const outs = history && history.length && typeof planOutcomes === "function"
+    ? planOutcomes(tests, history, localDateStr(new Date())) : new Map();
+  return new Set(tests.filter(p => p.status === "erledigt" || (outs.get(p) && outs.get(p).state === "done" && outs.get(p).actual)).map(p => p));
+}
+
 // Letztes Testdatum je Test: erledigte Test-Einheiten im Plan oder Datum im Profil.
-function perfTestLastDates(planned, profile) {
+function perfTestLastDates(planned, profile, history = []) {
   const out = {};
   PERF_TESTS.forEach(t => { out[t.key] = null; });
+  const done = perfTestDoneSet(planned, history);
   (planned || []).forEach(p => {
-    if (p.perfTest && out.hasOwnProperty(p.perfTest) && p.status === "erledigt" && (!out[p.perfTest] || p.date > out[p.perfTest])) out[p.perfTest] = p.date;
+    if (p.perfTest && out.hasOwnProperty(p.perfTest) && done.has(p) && (!out[p.perfTest] || p.date > out[p.perfTest])) out[p.perfTest] = p.date;
   });
   const saved = { ...((profile && profile.perfTestDates) || {}) };
   // CSS-Test unter Analyse → Schwimmen (js/components/analysis.js)
@@ -70,7 +81,7 @@ function perfTestsDue(goal, windowDates, options = {}) {
   const todayKey = options.todayKey || localDateStr(new Date());
   const history = options.history || [];
   const sports = goal && typeof goalRaceSports === "function" ? goalRaceSports(goal) : ["Schwimmen", "Rad", "Laufen"];
-  const last = perfTestLastDates(planned, profile);
+  const last = perfTestLastDates(planned, profile, history);
   const end = windowDates[windowDates.length - 1];
   const dow = ["so", "mo", "di", "mi", "do", "fr", "sa"];
   const trainingDays = Array.isArray(profile.trainingDays) ? profile.trainingDays : [];
@@ -171,7 +182,8 @@ function perfTestResults(planned, history, profile, todayKey = localDateStr(new 
   const out = [];
   const since = perfDayShift(todayKey, -21);
   const group = s => (typeof sportGroup === "function" ? sportGroup(s) : s);
-  (planned || []).filter(p => p.perfTest && p.status === "erledigt" && p.date >= since && p.date <= todayKey).forEach(p => {
+  const done = perfTestDoneSet(planned, history);
+  (planned || []).filter(p => p.perfTest && done.has(p) && p.date >= since && p.date <= todayKey).forEach(p => {
     const t = PERF_TEST_BY_KEY[p.perfTest];
     if (!t) return;
     const sameDay = (history || []).filter(w => (w._date ? localDateStr(w._date) : String(w.date || "").slice(0, 10)) === p.date && group(w.sport) === t.sport);

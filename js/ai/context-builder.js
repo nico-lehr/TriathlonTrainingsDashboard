@@ -437,8 +437,15 @@ function buildPlanContext(goal, windowDates) {
     .filter(p => p.date < windowDates[0])
     .sort((a, b) => b.date.localeCompare(a.date)).slice(0, 10);
   if (recentPlanned.length) {
-    const bits = recentPlanned.map(p => `${p.date} ${p.sport} ${p.duration_min ? Math.round(p.duration_min) + "min" : ""} (${p.status})`);
-    lines.push(`Zuletzt von dir vorgeschlagene Einheiten + Status: ${bits.join(" | ")}`);
+    // Status aus den echten Einheiten (js/analytics/plan-adherence.js): wer
+    // kürzer oder etwas anderes trainiert, hat trotzdem trainiert.
+    const outs = typeof planOutcomes === "function" ? planOutcomes(plannedWorkouts, ALL, todayStr()) : new Map();
+    const bits = recentPlanned.map(p => {
+      const o = outs.get(p.id);
+      const st = o ? planOutcomeText(p, o) : p.status;
+      return `${p.date} ${p.sport} ${p.duration_min ? Math.round(p.duration_min) + "min" : ""} (${st})`;
+    });
+    lines.push(`Zuletzt von dir vorgeschlagene Einheiten + was tatsächlich gemacht wurde: ${bits.join(" | ")}`);
   }
 
   return lines.join("\n");

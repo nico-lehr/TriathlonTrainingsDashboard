@@ -8,7 +8,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 
 const ROOT = path.join(__dirname, "..", "..");
-const SCRIPTS = ["js/utils/dates.js", "js/utils/formatting.js", "js/data/weather.js", "js/ai/context-extras.js"];
+const SCRIPTS = ["js/utils/dates.js", "js/utils/formatting.js", "js/data/weather.js", "js/analytics/plan-adherence.js", "js/ai/context-extras.js"];
 const app = vm.createContext({ window: {}, athleteProfile: {}, apiCall: () => Promise.resolve({}), sportGroup: s => s });
 SCRIPTS.forEach(f => vm.runInContext(fs.readFileSync(path.join(ROOT, f), "utf8"), app, { filename: f }));
 app.__ = {};
@@ -41,9 +41,22 @@ test("Soll-Ist: zu hart gelaufene lockere Einheit, übersprungen, kürzer", () =
   ];
   const ws = [run(day(-1), 160), run(day(-3), 135, { duration_min: 30 })];
   const lines = call("ctxAdherenceLines", planned, ws, PROFILE, TODAY);
-  assert.match(lines[0], /3 geplant, 2 gemacht, 1 übersprungen, Dauer im Schnitt 75 % des Plans/);
+  assert.match(lines[0], /3 geplant, 2 trainiert \(auch kürzer oder anders zählt\), 1 übersprungen, Dauer im Schnitt 75 % des Plans/);
   assert.match(lines[1], /zu hart gelaufen: 11\.10\. Laufen \(100 % der Zeit über Z2\)/);
   assert.match(lines[1], /9\.10\. Laufen 30 statt 60 min/);
+});
+
+test("Soll-Ist: ohne „Erledigt“-Tippen zählt das echte Training, auch eine andere Sportart", () => {
+  const planned = [
+    { date: day(-1), sport: "Laufen", duration_min: 60, intensity: "leicht", status: "geplant" },
+    { date: day(-2), sport: "Laufen", duration_min: 45, intensity: "leicht", status: "geplant" },
+    { date: day(-4), sport: "Rad", duration_min: 60, intensity: "mittel", status: "geplant" },
+  ];
+  const ws = [run(day(-1), 135, { duration_min: 30 }), { sport: "Rad", _date: new Date(day(-2) + "T18:00:00"), duration_min: 50 }];
+  const lines = call("ctxAdherenceLines", planned, ws, PROFILE, TODAY);
+  assert.match(lines[0], /3 geplant, 2 trainiert .*davon 1 mit anderer Sportart, 1 an dem Tag gar nicht trainiert/);
+  assert.match(lines[1], /Laufen 30 statt 60 min/);
+  assert.match(lines[1], /anders trainiert als geplant: .*Rad 50 min statt Laufen/);
 });
 
 test("7-Tage-Trend mit 'fällt seit n Tagen'", () => {

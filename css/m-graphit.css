@@ -896,3 +896,4 @@ body.m-graphit #modal-overlay .modal-stats .st { background: var(--m-surface); b
   body.m-graphit.m-classic .stat-tile:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--m-text) 14%, transparent); }
 }
 body.m-graphit .stat-detail-card { width: 100%; max-height: calc(100dvh - 24px - env(safe-area-inset-top)); overflow-y: auto; }
+.m-num .m-num-sub { margin-top: 3px; font-weight: 500; }

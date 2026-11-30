@@ -81,7 +81,22 @@ function ctxIntensityLine(workouts, profile, todayKey, days = 28) {
 
 // Geplante Einheit -> echte Einheit am selben Tag in derselben Sportart.
 function ctxMatchActual(p, workouts) {
-  return (workouts || []).find(w => ctxDayKey(w) === p.date && ctxGroup(w.sport) === p.sport && !w.is_summary) || null;
+  return (workouts || []).find(w => ctxDayKey(w) === p.date && (w.sport === p.sport || ctxGroup(w.sport) === p.sport) && !w.is_summary) || null;
+}
+
+// Abgleich Plan <-> echte Einheiten (js/analytics/plan-adherence.js); ohne
+// das Modul (Tests) wie früher nur nach gleicher Sportart.
+function ctxOutcomes(planned, workouts, todayKey) {
+  if (typeof planOutcomes === "function") return planOutcomes(planned, workouts, todayKey);
+  const m = new Map();
+  (planned || []).forEach(p => {
+    const a = ctxMatchActual(p, workouts);
+    m.set(p, p.status === "uebersprungen" ? { state: "skipped", actual: null }
+      : a ? { state: a.duration_min && p.duration_min && a.duration_min / p.duration_min < 0.7 ? "shorter" : "done", actual: a }
+      : p.status === "erledigt" ? { state: "done", actual: null }
+      : { state: p.date < todayKey ? "missed" : "open", actual: null });
+  });
+  return m;
 }
 
 // Soll-Ist der letzten `days` Tage. Ergebnis-Zeilen (0-2).
@@ -90,12 +105,15 @@ function ctxAdherenceLines(planned, workouts, profile, todayKey, days = 14) {
   const past = (planned || []).filter(p => p.date >= since && p.date < todayKey && ["Schwimmen", "Rad", "Laufen", "Kraft", "Mobility"].includes(p.sport));
   if (past.length < 3) return [];
   let done = 0, skipped = 0, open = 0, durSum = 0, durN = 0;
-  const tooHard = [], tooShort = [];
+  const tooHard = [], tooShort = [], swapped = [];
+  const outs = ctxOutcomes(past, workouts, todayKey);
   past.forEach(p => {
-    const actual = ctxMatchActual(p, workouts);
-    if (p.status === "uebersprungen") { skipped++; return; }
-    if (p.status !== "erledigt" && !actual) { open++; return; }
+    const o = outs.get(p) || { state: "missed", actual: null };
+    if (o.state === "skipped") { skipped++; return; }
+    if (o.state === "missed" || o.state === "open") { open++; return; }
     done++;
+    if (o.state === "other") { swapped.push(`${ctxShort(p.date)} ${o.actual.sport || "Training"}${o.actual.duration_min ? " " + Math.round(o.actual.duration_min) + " min" : ""} statt ${p.sport}`); return; }
+    const actual = o.actual;
     if (!actual || !p.duration_min || !actual.duration_min) return;
     const ratio = actual.duration_min / p.duration_min;
     durSum += ratio; durN++;
@@ -106,14 +124,16 @@ function ctxAdherenceLines(planned, workouts, profile, todayKey, days = 14) {
     }
   });
   const lines = [];
-  const bits = [`${past.length} geplant`, `${done} gemacht`];
+  const bits = [`${past.length} geplant`, `${done} trainiert (auch kürzer oder anders zählt)`];
+  if (swapped.length) bits.push(`davon ${swapped.length} mit anderer Sportart`);
   if (skipped) bits.push(`${skipped} übersprungen`);
-  if (open) bits.push(`${open} ohne Eintrag`);
+  if (open) bits.push(`${open} an dem Tag gar nicht trainiert`);
   if (durN) bits.push(`Dauer im Schnitt ${ctxPct(durSum / durN)} des Plans`);
   lines.push(`Soll-Ist (letzte ${days} Tage): ${bits.join(", ")}.`);
   const notes = [];
   if (tooHard.length) notes.push(`als "leicht" geplant, aber zu hart gelaufen: ${tooHard.slice(0, 4).join(", ")}`);
   if (tooShort.length) notes.push(`deutlich kürzer als geplant: ${tooShort.slice(0, 3).join(", ")}`);
+  if (swapped.length) notes.push(`anders trainiert als geplant: ${swapped.slice(0, 3).join(", ")}`);
   if (notes.length) lines.push(`Soll-Ist Auffälligkeiten: ${notes.join(" | ")}.`);
   return lines;
 }
@@ -244,7 +264,14 @@ function ctxWeatherLine(windowDates, weatherFor) {
 // genug Beispielen (nie aus 1-2 Fällen schließen).
 function ctxMemoryLine(planned, workouts, profile, todayKey, days = 90) {
   const since = ctxShift(todayKey, -days);
-  const past = (planned || []).filter(p => p.date >= since && p.date < todayKey && (p.status === "erledigt" || p.status === "uebersprungen"));
+  // Gemacht zählt auch, wenn es kürzer oder eine andere Sportart war; nur
+  // von Hand übersprungene oder gar nicht trainierte Tage zählen als ausgefallen.
+  const outs = ctxOutcomes((planned || []).filter(p => p.date >= since && p.date < todayKey), workouts, todayKey);
+  const past = (planned || []).filter(p => p.date >= since && p.date < todayKey && outs.has(p))
+    .map(p => {
+      const o = outs.get(p);
+      return { ...p, status: o.state === "skipped" || o.state === "missed" ? "uebersprungen" : "erledigt", _actual: o.actual };
+    });
   const bits = [];
   const dowName = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
   const rate = (list, key) => {
@@ -259,7 +286,7 @@ function ctxMemoryLine(planned, workouts, profile, todayKey, days = 90) {
   // Lockere Einheiten zu hart?
   let easyN = 0, easyHard = 0;
   past.filter(p => p.status === "erledigt" && p.intensity === "leicht").forEach(p => {
-    const a = ctxMatchActual(p, workouts);
+    const a = p._actual && p._actual.sport === p.sport ? p._actual : ctxMatchActual(p, workouts);
     const b = a && ctxHrBands(a, profile);
     if (!b || !b.total) return;
     easyN++;
