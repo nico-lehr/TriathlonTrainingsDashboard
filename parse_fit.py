@@ -179,7 +179,8 @@ STREAM_TARGET_POINTS = 200  # Downsampling-Ziel je Workout (für Detail-Charts)
 # 2: gefühlte Anstrengung/Gefühl von der Uhr, Temperatur, Runden (laps).
 # 3: keine neuen Felder - nur damit Einheiten erneut drankommen, die 3.0.0
 #    mangels Archivdatei als erledigt vermerkt hatte (jetzt: Nachladen von Garmin).
-PARSER_VERSION = 3
+# 4: Pulszonen der Uhr und Zeit je Zone (hr_zones, FIT 'time_in_zone').
+PARSER_VERSION = 4
 
 MAX_LAPS = 100  # mehr Runden ergeben keine sinnvolle Auswertung (und blähen die Daten auf)
 
@@ -202,6 +203,63 @@ def uhr_feel(value):
     except (TypeError, ValueError):
         return None
     return v if 0 <= v <= 100 else None
+
+
+def hr_zones_from_values(v):
+    """Eine FIT-'time_in_zone'-Nachricht (als dict) -> Pulszonen wie auf der
+    Uhr, oder None. hr_zone_high_boundary sind die Obergrenzen der Zonen
+    0, 1, 2 ... (Zone 0 = unter Zone 1); time_in_hr_zone die Sekunden je
+    Zone 0, 1, 2 ... Ergebnis:
+      lows   - Untergrenzen von Zone 1 bis 5 in bpm (Zone 1 ab lows[0])
+      time_s - Sekunden je Zone [Zone 0, Zone 1, ... Zone 5] oder None
+      calc   - wie die Uhr die Zonen bildet (percent_max_hr, percent_hrr,
+               percent_lthr, custom)
+    Muss zu hrZoneTable() in js/analytics/zones.js passen."""
+    def nums(x):
+        if x is None:
+            return []
+        if not isinstance(x, (list, tuple)):
+            x = [x]
+        return [n for n in x if isinstance(n, (int, float))]
+    highs = nums(v.get("hr_zone_high_boundary"))
+    times = nums(v.get("time_in_hr_zone"))
+    if len(highs) < 5 or any(b <= a for a, b in zip(highs, highs[1:])) or not (30 <= highs[0] and highs[-1] <= 250):
+        return None
+    lows = [int(round(h)) + 1 for h in highs[:5]]
+    if len(times) == len(highs) + 1 or len(times) == len(highs):
+        time_s = [round(float(t), 1) for t in times[:6]]
+        time_s += [0.0] * (6 - len(time_s))
+    else:
+        time_s = None
+    calc = v.get("hr_calc_type")
+    return {
+        "lows": lows,
+        "time_s": time_s,
+        "calc": str(calc) if calc is not None else None,
+        "max_hr": v.get("max_heart_rate"),
+        "rest_hr": v.get("resting_heart_rate"),
+        "lthr": v.get("threshold_heart_rate"),
+    }
+
+
+def get_hr_zones(path):
+    """Pulszonen und Zeit je Zone für die ganze Einheit (FIT 'time_in_zone',
+    bezogen auf die Session). Ältere Uhren schreiben die Nachricht nicht -> None."""
+    best = None
+    with fitdecode.FitReader(path) as fit:
+        for frame in fit:
+            if frame.frame_type != fitdecode.FIT_FRAME_DATA or frame.name != "time_in_zone":
+                continue
+            v = {f.name: f.value for f in frame.fields}
+            z = hr_zones_from_values(v)
+            if not z:
+                continue
+            if v.get("reference_mesg") == "session":
+                return z
+            if best is None:
+                # Grenzen einer Runde gelten auch für die Einheit - die Zeiten nicht.
+                best = dict(z, time_s=None)
+    return best
 
 
 def get_laps(path, start_time, sport_raw):
@@ -557,6 +615,10 @@ def main():
             workout["laps"] = get_laps(path, start_dt, sport_raw)
         except Exception:
             workout["laps"] = None
+        try:
+            workout["hr_zones"] = get_hr_zones(path)
+        except Exception:
+            workout["hr_zones"] = None
 
         workouts.append(workout)
 

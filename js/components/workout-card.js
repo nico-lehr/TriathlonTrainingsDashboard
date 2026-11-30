@@ -793,7 +793,7 @@ function renderWorkoutHrProfile(w, host) {
   const profile = computeWorkoutHrProfile(w, ALL);
   if (!profile) { host.innerHTML = "<p class='empty-note' style='padding:12px 0;'>Zu wenig Puls-Streckendaten für ein Herzfrequenzprofil dieser Einheit.</p>"; return; }
 
-  const { minHr, maxHr, binCount, ownDensity, compareDensity, variability, zoneBounds } = profile;
+  const { minHr, maxHr, binCount, ownDensity, compareDensity, variability, zoneLows } = profile;
   const W = 600, padL = 44, padR = 16, padT = 30, padB = 34, peakH = 108;
   const innerW = W - padL - padR;
   const H = padT + peakH + padB;
@@ -806,26 +806,9 @@ function renderWorkoutHrProfile(w, host) {
   const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, width: "100%", height: H, class: "chart-enter" });
   const defs = svgEl("defs", {});
   const grad = svgEl("linearGradient", { id: gradId, gradientUnits: "userSpaceOnUse", x1: padL, x2: W - padR, y1: 0, y2: 0 });
-  const zoneColors = ["var(--c-z1)", "var(--c-z2)", "var(--c-z3)", "var(--c-z4)", "var(--c-z5)"];
-  zoneColors.forEach((c, i) => grad.appendChild(svgEl("stop", { offset: `${(i / 5) * 100}%`, "stop-color": c })));
-  grad.appendChild(svgEl("stop", { offset: "100%", "stop-color": zoneColors[zoneColors.length - 1] }));
   defs.appendChild(grad);
   svg.appendChild(defs);
-
-  zoneBounds.forEach((b, i) => {
-    if (i > 0 && i < zoneBounds.length - 1) {
-      svg.appendChild(svgEl("line", { x1: xForHr(b), x2: xForHr(b), y1: padT - 14, y2: baseline, class: "grid-line" }));
-      const lbl = svgEl("text", { x: xForHr(b), y: baseline + 16, class: "axis-label", "text-anchor": "middle", "font-weight": "650" });
-      lbl.textContent = Math.round(b);
-      svg.appendChild(lbl);
-    }
-  });
-  zoneColors.forEach((c, i) => {
-    const midHr = (zoneBounds[i] + zoneBounds[i + 1]) / 2;
-    const lbl = svgEl("text", { x: xForHr(midHr), y: padT - 18, "text-anchor": "middle", "font-size": "11", "font-weight": "700", fill: c });
-    lbl.textContent = `Z${i + 1}`;
-    svg.appendChild(lbl);
-  });
+  drawHrZoneGuides(svg, grad, { minHr, maxHr, lows: zoneLows, xForHr, lineTop: padT - 14, lineBottom: baseline, numY: baseline + 16, labelY: padT - 18 });
 
   if (compareDensity) {
     let d = `M ${x(0)} ${baseline} `;

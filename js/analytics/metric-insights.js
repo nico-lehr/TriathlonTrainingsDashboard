@@ -1,7 +1,7 @@
 // Einordnung der Messwerte einer Einheit ("Ist mein Wert gut?"):
 //   1. Richtwert: in welchem Bereich liegt der Wert (allgemeine Bereiche, z. B.
 //      die Farbbereiche von Garmin für die Lauf-Dynamik, Intensität nach FTP/CSS,
-//      Pulszonen nach Herzfrequenzreserve),
+//      Pulszonen wie auf der Garmin-Uhr),
 //   2. Vergleich mit dir selbst: besser oder schlechter als in deinen früheren
 //      Einheiten - wenn möglich nur Einheiten mit ähnlichem Tempo, weil
 //      Schrittfrequenz, Bodenkontaktzeit & Co. stark vom Tempo abhängen,
@@ -220,29 +220,43 @@ function miPlannedIntensity(w) {
   return p ? p.intensity : null;
 }
 
-// Puls in Zonen nach Herzfrequenzreserve (Karvonen) - braucht Max- und Ruhepuls.
-function miHrZone(w, profile) {
-  const max = profile && Number(profile.maxHr), rest = profile && Number(profile.restingHr);
-  if (!w.avg_hr || !max || !rest || max <= rest) return null;
-  const pct = (w.avg_hr - rest) / (max - rest) * 100;
-  const bands = [[30, 60, "i1", "Zone 1 · sehr locker"], [60, 70, "i2", "Zone 2 · locker (Grundlage)"], [70, 80, "i3", "Zone 3 · mittel"], [80, 90, "i4", "Zone 4 · hart (Schwelle)"], [90, 101, "i5", "Zone 5 · sehr hart"]];
-  const band = miBand(bands, pct);
-  const bpm = x => Math.round(rest + (max - rest) * x / 100);
+// Puls in Zonen - dieselben Zonen wie auf der Garmin-Uhr (hrZoneTable in
+// js/analytics/zones.js), sonst Garmins Standard (% der max. Herzfrequenz).
+const MI_HR_ZONE_WORDS = ["unter Zone 1 · sehr locker", "Zone 1 · sehr locker", "Zone 2 · locker (Grundlage)", "Zone 3 · mittel", "Zone 4 · hart (Schwelle)", "Zone 5 · sehr hart"];
+function miHrZone(w, profile, all) {
+  if (!w.avg_hr || typeof hrZoneTable !== "function") return null;
+  const t = hrZoneTable(w.sport, { workout: w, workouts: all, profile });
+  if (!t) return null;
+  const L = t.lows;
+  const avg = Number(w.avg_hr);
+  const zone = hrZoneOf(avg, L);
+  const top = Math.max(L[4] + 15, t.max || 0, avg + 1);
+  const bot = Math.min(L[0] - 15, avg - 1);
+  const bands = [[bot, L[1], "i1", MI_HR_ZONE_WORDS[1]], [L[1], L[2], "i2", MI_HR_ZONE_WORDS[2]], [L[2], L[3], "i3", MI_HR_ZONE_WORDS[3]], [L[3], L[4], "i4", MI_HR_ZONE_WORDS[4]], [L[4], top, "i5", MI_HR_ZONE_WORDS[5]]];
   const planned = miPlannedIntensity(w);
   let plan = null;
-  if (planned === "leicht" && pct >= 70) plan = { level: "warn", text: "härter als geplant (locker geplant)" };
+  if (planned === "leicht" && zone >= 3) plan = { level: "warn", text: "härter als geplant (locker geplant)" };
   else if (planned === "leicht") plan = { level: "good", text: "passt zum Plan (locker)" };
-  else if (planned === "mittel" && pct >= 85) plan = { level: "warn", text: "härter als geplant (mittel geplant)" };
-  else if (planned === "mittel" && pct < 60) plan = { level: "ok", text: "lockerer als geplant" };
+  else if (planned === "mittel" && zone >= 5) plan = { level: "warn", text: "härter als geplant (mittel geplant)" };
+  else if (planned === "mittel" && zone <= 1) plan = { level: "ok", text: "lockerer als geplant" };
   else if (planned) plan = { level: "good", text: `passt zum Plan (${planned})` };
+  // Zeit je Zone (von der Uhr oder aus der Pulskurve)
+  const mins = typeof hrZoneMinutes === "function" ? hrZoneMinutes(w, L) : null;
+  const sum = mins ? mins.reduce((x, y) => x + y, 0) : 0;
+  let timeText = "";
+  if (mins && sum > 0 && (w.stream || (w.hr_zones && w.hr_zones.time_s))) {
+    const parts = mins.map((m, i) => ({ i, p: Math.round(m / sum * 100) })).filter(x => x.p >= 1)
+      .sort((x, y) => y.p - x.p).map(x => `${x.i === 0 ? "unter Z1" : "Z" + x.i} ${x.p} %`);
+    if (parts.length) timeText = ` · Zeit: ${parts.join(", ")}`;
+  }
+  const zText = zone === 0 ? "unter Zone 1" : `Zone ${zone}`;
   return {
-    id: "hr_zone", label: "Puls-Intensität", value: pct, valueText: `Ø ${Math.round(w.avg_hr)} bpm · ${Math.round(pct)} % Reserve`,
-    level: band[2], verdict: band[3], plan,
-    rangeText: "Grundlage: 60–70 % der Herzfrequenzreserve",
-    scale: miScale(bands, pct, x => `${Math.round(x)} % (${bpm(x)} bpm)`,
-      { span: (lo, hi) => `${Math.round(lo)}–${Math.round(hi)} % (${bpm(lo)}–${bpm(hi)} bpm)` }),
+    id: "hr_zone", label: "Puls-Intensität", value: avg, valueText: `Ø ${Math.round(avg)} bpm · ${zText}`,
+    level: zone <= 1 ? "i1" : `i${zone}`, verdict: MI_HR_ZONE_WORDS[zone], plan,
+    rangeText: `Zone 2 (Grundlage): ${L[1]}–${L[2] - 1} bpm${timeText}`,
+    scale: miScale(bands, avg, x => `${Math.round(x)} bpm`, { span: (lo, hi) => `${Math.round(lo)}–${Math.round(hi) - 1} bpm` }),
     compare: null,
-    explain: "Wie anstrengend die Einheit im Schnitt war – gemessen an deinem Max- und Ruhepuls. Der Großteil des Trainings (etwa 80 %) sollte locker in Zone 1–2 sein, damit die Ausdauer wächst, ohne dich zu ermüden.",
+    explain: `Wie anstrengend die Einheit im Schnitt war – in denselben Pulszonen wie auf deiner Uhr (${t.source === "garmin" ? "von Garmin übernommen" : "Garmin-Standard: Prozent deiner maximalen Herzfrequenz"}). Der Großteil des Trainings (etwa 80 %) sollte locker in Zone 1–2 sein, damit die Ausdauer wächst, ohne dich zu ermüden.`,
     tip: plan && plan.level === "warn"
       ? "Lockere Einheiten wirklich locker halten: Tempo rausnehmen, am Berg gehen oder leichter treten. Ein Puls-Alarm auf der Uhr hilft."
       : "Passt. Halte die lockeren Tage locker, dann hast du für die harten Einheiten genug Kraft.",
@@ -484,14 +498,16 @@ function workoutLoadInsights(w, all, profile) {
     "Nutze ihn als schnellen Vergleich: Liegt eine „lockere“ Einheit plötzlich deutlich höher als sonst, warst du müder, es war heiß oder du warst schneller unterwegs als geplant.",
     cmp("stressScore", 0, 0.08)));
 
-  const hrrBands = [[30, 60, "i1", "Zone 1 · sehr locker"], [60, 70, "i2", "Zone 2 · locker"], [70, 80, "i3", "Zone 3 · mittel"], [80, 90, "i4", "Zone 4 · hart"], [90, 101, "i5", "Zone 5 · sehr hart"]];
+  // Bewusst ohne "Zone": die Pulszonen kommen von der Uhr (Puls-Intensität),
+  // die Reserve ist eine eigene Kennzahl mit eigenen Grenzen.
+  const hrrBands = [[30, 60, "i1", "sehr locker"], [60, 70, "i2", "locker"], [70, 80, "i3", "mittel"], [80, 90, "i4", "hart"], [90, 101, "i5", "sehr hart"]];
   const bpm = x => Math.round(rest + (max - rest) * x / 100);
   const hasHr = max > rest && rest > 0;
   out.push(make("load_hrr", "Ø Herzfrequenzreserve", stats.hrrPercent, `${miFmt(stats.hrrPercent, 0)} %`, hrrBands,
     x => hasHr ? `${Math.round(x)} % (${bpm(x)} bpm)` : `${Math.round(x)} %`,
     (lo, hi) => hasHr ? `${Math.round(lo)}–${Math.round(hi)} % (${bpm(lo)}–${bpm(hi)} bpm)` : `${Math.round(lo)}–${Math.round(hi)} %`,
     "Grundlage: 60–70 %",
-    "Die Herzfrequenzreserve ist der Bereich zwischen deinem Ruhepuls (0 %) und deinem Maximalpuls (100 %). Der Wert zeigt, wo dein Puls im Schnitt in diesem Bereich lag. Das ist genauer als „% vom Maximalpuls“, weil dein Ruhepuls mit einfließt. Daraus ergeben sich die Pulszonen (wie bei „Puls-Intensität“ weiter oben).",
+    "Die Herzfrequenzreserve ist der Bereich zwischen deinem Ruhepuls (0 %) und deinem Maximalpuls (100 %). Der Wert zeigt, wo dein Puls im Schnitt in diesem Bereich lag. Weil dein Ruhepuls mit einfließt, liegen die Grenzen etwas anders als bei den Pulszonen deiner Uhr („Puls-Intensität“ weiter oben) – beides beschreibt dieselbe Einheit, nur mit einem anderen Maßstab.",
     stats.hrrPercent >= 70
       ? "Für lockere Einheiten unter 70 % bleiben – ein Puls-Alarm auf der Uhr hilft dabei."
       : "Gut für Grundlagentraining: Hier wächst die Ausdauer, ohne dass du dich stark ermüdest.",
@@ -522,7 +538,7 @@ function workoutMetricInsights(w, all, profile) {
     add(miFromDef("swim_swolf", w, all), "pace");
     if (w.avg_stroke_rate != null) add(miFromDef("swim_stroke", w, all), "pace");
   }
-  add(miHrZone(w, profile), "hrprofile");
+  add(miHrZone(w, profile, all), "hrprofile");
   add(miDecoupling(w), "hr");
   add(miTrainingEffect(w), "hrprofile");
   return out;

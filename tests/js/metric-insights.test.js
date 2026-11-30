@@ -11,7 +11,7 @@ const vm = require("node:vm");
 
 const ROOT = path.join(__dirname, "..", "..");
 const app = vm.createContext({ window: {}, console, Math, JSON, Date });
-["js/utils/dates.js", "js/utils/formatting.js", "js/analytics/metric-insights.js"]
+["js/utils/dates.js", "js/utils/formatting.js", "js/analytics/zones.js", "js/analytics/metric-insights.js"]
   .forEach(f => vm.runInContext(fs.readFileSync(path.join(ROOT, f), "utf8"), app, { filename: f }));
 const run = code => vm.runInContext(code, app);
 app.sportGroup = s => s;
@@ -66,16 +66,32 @@ test("Ohne genug ähnliche Läufe: Vergleich mit allen, als 'Tempo unterschiedli
   assert.strictEqual(get(insights(TODAY), "run_vr").compare, null);
 });
 
-test("Pulszone nach Herzfrequenzreserve und Abgleich mit dem Plan", () => {
+test("Pulszone ohne Garmin-Zonen: Garmin-Standard (% der Max-HF) und Abgleich mit dem Plan", () => {
   app.__all = [TODAY].map(app.__fix);
   app.plannedWorkouts = [{ date: "2026-11-08", sport: "Laufen", intensity: "leicht" }];
-  const prof = { maxHr: 190, restingHr: 50 };
-  const z = get(insights(TODAY, null, prof), "hr_zone"); // (147-50)/140 = 69 % Reserve
-  assert.deepStrictEqual([z.verdict, z.plan.text, z.plan.level], ["Zone 2 · locker (Grundlage)", "passt zum Plan (locker)", "good"]);
-  const z2 = get(insights({ ...TODAY, avg_hr: 158 }, null, prof), "hr_zone"); // 77 %
+  const prof = { maxHr: 190, restingHr: 50 }; // Zone 2 ab 114, Zone 3 ab 133, Zone 4 ab 152
+  const z = get(insights({ ...TODAY, avg_hr: 125 }, null, prof), "hr_zone");
+  assert.deepStrictEqual([z.verdict, z.valueText, z.plan.text, z.plan.level], ["Zone 2 · locker (Grundlage)", "Ø 125 bpm · Zone 2", "passt zum Plan (locker)", "good"]);
+  const z2 = get(insights(TODAY, null, prof), "hr_zone"); // 147 bpm
   assert.deepStrictEqual([z2.verdict, z2.plan.text, z2.plan.level], ["Zone 3 · mittel", "härter als geplant (locker geplant)", "warn"]);
-  assert.strictEqual(get(insights(TODAY, null, {}), "hr_zone"), undefined); // ohne Max-/Ruhepuls keine Zone
+  assert.strictEqual(get(insights(TODAY, null, {}), "hr_zone"), undefined); // ohne Max-Puls und Garmin-Zonen keine Zone
   app.plannedWorkouts = [];
+});
+
+test("Pulszone mit Garmin-Zonen: dieselbe Zone wie auf der Uhr, Zeit je Zone von der Uhr", () => {
+  // Indoor-Rad aus dem Fehlerbericht: Ø 134 bpm, Garmin Z2 = 120-139
+  const ride = { file: "ride", sport: "Rad", _date: at("2026-11-08"), avg_hr: 134, duration_min: 59,
+    hr_zones: { lows: [100, 120, 140, 160, 180], time_s: [0, 46, 2894, 609, 0, 0], calc: "percent_max_hr", max_hr: 200 } };
+  app.__all = [app.__fix(ride)];
+  const z = get(insights(ride, null, { maxHr: 190, restingHr: 50 }), "hr_zone");
+  assert.strictEqual(z.valueText, "Ø 134 bpm · Zone 2");
+  assert.strictEqual(z.verdict, "Zone 2 · locker (Grundlage)");
+  assert.strictEqual(z.rangeText, "Zone 2 (Grundlage): 120–139 bpm · Zeit: Z2 82 %, Z3 17 %, Z1 1 %");
+  assert.match(z.explain, /von Garmin übernommen/);
+  // Eine Einheit ohne eigene Zonen bekommt die der neuesten gleichen Sportart
+  const ride2 = { file: "ride2", sport: "Rad", _date: at("2026-11-09"), avg_hr: 145, duration_min: 40 };
+  app.__all = [app.__fix(ride), app.__fix(ride2)];
+  assert.strictEqual(get(insights(ride2, null, {}), "hr_zone").valueText, "Ø 145 bpm · Zone 3");
 });
 
 test("Rad: % FTP, Gleichmäßigkeit und Trittfrequenz", () => {
@@ -126,8 +142,8 @@ test("Farbbalken: jeder Abschnitt nennt seinen Wertebereich (für Zeigen/Antippe
   const texts = id => get(insights(TODAY, null, { maxHr: 190, restingHr: 50 }), id).scale.bands.map(b => b.text);
   assert.deepStrictEqual(texts("run_vr"), ["sehr gut: unter 6,1 %", "gut: 6,1–7,5 %", "mittel: 7,5–8,7 %", "eher hoch: 8,7–10,2 %", "hoch: ab 10,2 %"]);
   assert.deepStrictEqual(texts("run_cadence")[0], "niedrig: unter 153 spm");
-  // Pulszonen: % Reserve und dazu der echte Puls
-  assert.deepStrictEqual(texts("hr_zone")[1], "Zone 2 · locker (Grundlage): 60–70 % (134–148 bpm)");
+  // Pulszonen: Bereiche in bpm (Garmin-Standard aus Max-HF 190)
+  assert.deepStrictEqual(texts("hr_zone")[1], "Zone 2 · locker (Grundlage): 114–132 bpm");
   // Rad: % FTP mit Watt
   const ride = { file: "b", sport: "Rad", _date: at("2026-11-08"), avg_power_w: 180, normalized_power_w: 198 };
   app.__all = [app.__fix(ride)];
@@ -158,8 +174,8 @@ test("Trainingsbelastung: TRIMP & Co. mit Skala, Erklärung und Vergleich", () =
   assert.strictEqual(rate.verdict, "locker (Grundlage)");
   assert.strictEqual(rate.scale.bands[1].text, "locker (Grundlage): 1,22–1,72");
   assert.strictEqual(stress.verdict, "leicht");
-  assert.strictEqual(hrr.verdict, "Zone 2 · locker");
-  assert.strictEqual(hrr.scale.bands[1].text, "Zone 2 · locker: 60–70 % (134–148 bpm)");
+  assert.strictEqual(hrr.verdict, "locker");
+  assert.strictEqual(hrr.scale.bands[1].text, "locker: 60–70 % (134–148 bpm)");
   list.forEach(x => { assert.ok(x.explain.length > 40); assert.ok(x.tip); });
   // ohne Max-/Ruhepuls: nichts (keine erfundenen Werte)
   app.athleteProfile = {};

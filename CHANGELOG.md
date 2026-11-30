@@ -4,6 +4,14 @@ Jede Version hat hier einen Abschnitt `## <Versionsnummer>` (genau wie in der
 Datei `VERSION`). Der Text darunter erscheint auf GitHub als Release-Text und
 im Dashboard unter „Was ist neu?“. Neueste Version oben.
 
+## 3.2.1
+
+**Behoben: Pulszonen passen jetzt zu Garmin**
+- Dasselbe Training zeigte in der App eine andere Pulszone als in Garmin Connect (z. B. Ø 134 bpm: in der App „Zone 1“, bei Garmin „Zone 2“). Der Grund: Die App hat die Zonen selbst und auf drei verschiedene Arten berechnet – keine davon war die von Garmin.
+- Jetzt gibt es nur noch eine Quelle: die Pulszonen deiner Garmin-Uhr. Die App liest sie samt „Zeit in HF-Bereichen“ direkt aus der Trainingsdatei. Fehlen sie, nutzt die App Garmins Standard (Prozent deiner maximalen Herzfrequenz aus dem Profil).
+- Das gilt überall: „Puls-Intensität“ in der Trainingsansicht (jetzt mit der Zeit je Zone), Herzfrequenzprofil, Karte „Herzfrequenz-Zonen“, Herzfrequenzverteilung und der Coach. Wenn der Coach „Zone 2“ sagt, ist das jetzt genau die Zone 2 deiner Uhr.
+- Ältere Trainings bekommen die Garmin-Zonen beim nächsten Garmin-Abruf automatisch nachgetragen.
+
 ## 3.2.0
 
 **Neu: Bewertungen auf der Insights-Seite**

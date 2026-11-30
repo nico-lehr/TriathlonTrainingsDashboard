@@ -55,11 +55,11 @@ function computeHrDistribution(data, binWidth = 3) {
 
   if (!rows.length) return null;
 
-  // Zonengrenzen relativ zur gemeinsamen Puls-Spanne (dieselbe Systematik
-  // wie die bestehende HF-Zonen-Karte: 5 gleich große Bänder statt %-von-
-  // Max-HF, da kein hinterlegter Max-HF-Wert im Athletenprofil existiert).
-  const span = maxHr - minHr;
-  const zoneBounds = [minHr, minHr + span * 0.2, minHr + span * 0.4, minHr + span * 0.6, minHr + span * 0.8, maxHr];
+  // Pulszonen wie auf der Uhr (js/analytics/zones.js): die der Sportart mit
+  // den meisten Messpunkten - null ohne Max-HF/Garmin-Zonen.
+  const main = rows.reduce((a, b) => (b.samples > a.samples ? b : a));
+  const zt = typeof hrZoneTable === "function" ? hrZoneTable(main.sport) : null;
+  const zoneLows = zt ? zt.lows : null;
 
-  return { minHr, maxHr, binWidth, binCount, rows, zoneBounds };
+  return { minHr, maxHr, binWidth, binCount, rows, zoneLows };
 }

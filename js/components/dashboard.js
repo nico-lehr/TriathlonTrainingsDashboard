@@ -482,18 +482,20 @@ function renderHRZones(data) {
   const pts = data.filter(w => w.avg_hr && w.duration_min);
   if (!pts.length) { el.innerHTML = "<p class='empty-note'>Keine HF-Daten im gewählten Zeitraum.</p>"; return; }
 
-  const allAvg = pts.map(p => p.avg_hr);
-  const lo = Math.min(...allAvg), hi = Math.max(...allAvg);
-  const span = Math.max(1, hi - lo);
+  // Zeit je Pulszone - dieselben Zonen wie auf der Uhr (hrZoneTable,
+  // js/analytics/zones.js): Zeiten von der Uhr, sonst aus der Pulskurve,
+  // sonst der Ø-Puls für die ganze Dauer. "Unter Zone 1" zählt zu Zone 1.
   const zoneNames = ["Z1 Locker", "Z2 Grundlage", "Z3 Mittel", "Z4 Schwelle", "Z5 Hart"];
   const zoneColors = ["var(--c-z1)", "var(--c-z2)", "var(--c-z3)", "var(--c-z4)", "var(--c-z5)"];
-  const zoneMin = [() => -Infinity, () => lo + span * 0.2, () => lo + span * 0.4, () => lo + span * 0.6, () => lo + span * 0.8];
   const totals = [0, 0, 0, 0, 0];
   pts.forEach(p => {
-    let zi = 0;
-    for (let i = 4; i >= 0; i--) { if (p.avg_hr >= zoneMin[i]()) { zi = i; break; } }
-    totals[zi] += p.duration_min;
+    const t = hrZoneTable(p.sport, { workout: p });
+    const m = t && hrZoneMinutes(p, t.lows);
+    if (!m) return;
+    totals[0] += m[0] + m[1];
+    for (let z = 2; z <= 5; z++) totals[z - 1] += m[z];
   });
+  if (!totals.some(v => v > 0)) { el.innerHTML = "<p class='empty-note'>Für die Pulszonen fehlt dein Maximalpuls im Profil (oder Garmin-Zonen aus einer neueren Aufzeichnung).</p>"; return; }
   const grand = totals.reduce((a, b) => a + b, 0) || 1;
 
   const W = 560, H = 240, padL = 10, padR = 10, padT = 10;
@@ -711,12 +713,48 @@ function renderFocusInsight() {
    pro Sportart, Kurven leicht überlappend, wie in Garmin Connect) -
    Berechnung in js/analytics/hr-distribution.js (computeHrDistribution).
    Nutzt den gewählten Zeitraum/Filter wie die anderen HF-Charts. */
+
+// Pulszonen in einem Puls-Diagramm (x-Achse in bpm): Farbverlauf nach den
+// echten Zonen (wie auf der Uhr, hrZoneTable/hrZoneSegments in
+// js/analytics/zones.js), Trennlinien mit bpm-Wert unten, Z1-Z5 oben.
+// Ohne Zonen (kein Max-Puls, keine Garmin-Zonen): nur ein neutraler Verlauf.
+const HR_ZONE_COLORS = ["var(--c-z1)", "var(--c-z1)", "var(--c-z2)", "var(--c-z3)", "var(--c-z4)", "var(--c-z5)"]; // Index = Zone (0 = unter Zone 1)
+function drawHrZoneGuides(svg, grad, o) {
+  const { minHr, maxHr, lows, xForHr, lineTop, lineBottom, numY, labelY } = o;
+  const segs = lows && typeof hrZoneSegments === "function" ? hrZoneSegments(minHr, maxHr, lows) : [];
+  const span = maxHr - minHr || 1;
+  const pct = hr => `${Math.max(0, Math.min(100, (hr - minHr) / span * 100)).toFixed(2)}%`;
+  if (!segs.length) {
+    grad.appendChild(svgEl("stop", { offset: "0%", "stop-color": "var(--c-z2)" }));
+    grad.appendChild(svgEl("stop", { offset: "100%", "stop-color": "var(--c-z4)" }));
+    return;
+  }
+  segs.forEach(sg => {
+    const pad = (sg.to - sg.from) * 0.15;
+    grad.appendChild(svgEl("stop", { offset: pct(sg.from + pad), "stop-color": HR_ZONE_COLORS[sg.zone] }));
+    grad.appendChild(svgEl("stop", { offset: pct(sg.to - pad), "stop-color": HR_ZONE_COLORS[sg.zone] }));
+  });
+  segs.forEach((sg, i) => {
+    if (i > 0) {
+      svg.appendChild(svgEl("line", { x1: xForHr(sg.from), x2: xForHr(sg.from), y1: lineTop, y2: lineBottom, class: "grid-line" }));
+      const num = svgEl("text", { x: xForHr(sg.from), y: numY, class: "axis-label", "text-anchor": "middle", "font-weight": "650" });
+      num.textContent = Math.round(sg.from);
+      svg.appendChild(num);
+    }
+    if (sg.zone > 0 && xForHr(sg.to) - xForHr(sg.from) >= 18) {
+      const lbl = svgEl("text", { x: xForHr((sg.from + sg.to) / 2), y: labelY, "text-anchor": "middle", "font-size": "11", "font-weight": "700", fill: HR_ZONE_COLORS[sg.zone] });
+      lbl.textContent = `Z${sg.zone}`;
+      svg.appendChild(lbl);
+    }
+  });
+}
+
 function renderHrDistribution(data) {
   const el = document.getElementById("chart-hrdist");
   const dist = computeHrDistribution(data);
   if (!dist) { el.innerHTML = "<p class='empty-note'>Noch nicht genug Puls-Streckendaten im gewählten Zeitraum (mind. 20 Messpunkte je Sportart nötig).</p>"; return; }
 
-  const { minHr, maxHr, binCount, rows, zoneBounds } = dist;
+  const { minHr, maxHr, binCount, rows, zoneLows } = dist;
   const rowStep = 58, peakH = rowStep * 1.55;
   const W = 1120, padL = 96, padR = 20, padT = 26, padB = 30;
   const innerW = W - padL - padR;
@@ -733,29 +771,10 @@ function renderHrDistribution(data) {
   // dieselbe Farbe, unabhängig von der Sportart (wie im Garmin-Original).
   const defs = svgEl("defs", {});
   const grad = svgEl("linearGradient", { id: "hrdist-gradient", gradientUnits: "userSpaceOnUse", x1: padL, x2: W - padR, y1: 0, y2: 0 });
-  const zoneColors = ["var(--c-z1)", "var(--c-z2)", "var(--c-z3)", "var(--c-z4)", "var(--c-z5)"];
-  zoneColors.forEach((c, i) => {
-    grad.appendChild(svgEl("stop", { offset: `${(i / 5) * 100}%`, "stop-color": c }));
-  });
-  grad.appendChild(svgEl("stop", { offset: "100%", "stop-color": zoneColors[zoneColors.length - 1] }));
   defs.appendChild(grad);
   svg.appendChild(defs);
-
   // Zonen-Trennlinien + Z1-Z5-Beschriftung oben, Grenzwerte (bpm) unten.
-  zoneBounds.forEach((b, i) => {
-    if (i > 0 && i < zoneBounds.length - 1) {
-      svg.appendChild(svgEl("line", { x1: xForHr(b), x2: xForHr(b), y1: padT - 14, y2: H - padB, class: "grid-line" }));
-      const numLbl = svgEl("text", { x: xForHr(b), y: H - padB + 16, class: "axis-label", "text-anchor": "middle", "font-weight": "650" });
-      numLbl.textContent = Math.round(b);
-      svg.appendChild(numLbl);
-    }
-  });
-  zoneColors.forEach((c, i) => {
-    const midHr = (zoneBounds[i] + zoneBounds[i + 1]) / 2;
-    const lbl = svgEl("text", { x: xForHr(midHr), y: padT - 18, "text-anchor": "middle", "font-size": "11", "font-weight": "700", fill: c });
-    lbl.textContent = `Z${i + 1}`;
-    svg.appendChild(lbl);
-  });
+  drawHrZoneGuides(svg, grad, { minHr, maxHr, lows: zoneLows, xForHr, lineTop: padT - 14, lineBottom: H - padB, numY: H - padB + 16, labelY: padT - 18 });
 
   rows.forEach((row, ri) => {
     const base = baselineY(ri);

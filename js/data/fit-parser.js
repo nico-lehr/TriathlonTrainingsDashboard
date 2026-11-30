@@ -130,6 +130,17 @@ const FIELD_MAP = {
     9:   { name: "avg_swimming_cadence" },
     12:  { name: "length_type" },
   },
+  // time_in_zone: Pulszonen der Uhr und Zeit je Zone (Listen-Felder).
+  // Feldnummern wie im fitdecode-Profil (siehe get_hr_zones in parse_fit.py).
+  216: {
+    0:  { name: "reference_mesg" },
+    2:  { name: "time_in_hr_zone", scale: 1000, array: true },
+    6:  { name: "hr_zone_high_boundary", array: true },
+    10: { name: "hr_calc_type" },
+    11: { name: "max_heart_rate" },
+    12: { name: "resting_heart_rate" },
+    13: { name: "threshold_heart_rate" },
+  },
   // field_description: von HealthFit (und potenziell künftig Garmin Connect/
   // Strava) genutzt, um zusätzliche "Developer-Felder" mit Klartext-Namen in
   // die Datei zu schreiben (z.B. "SESSION INDOOR") - siehe readDevFieldDescs().
@@ -194,6 +205,7 @@ function parseFitArrayBuffer(buf) {
   const records = [];
   const lengths = []; // Schwimmbahnen (mesg 101) - siehe FIELD_MAP-Kommentar oben
   const laps = [];    // Runden (mesg 19)
+  const timeInZone = []; // Pulszonen/Zeit je Zone (mesg 216)
   // Developer-Feld-Beschreibungen (mesg 206, "field_description"), Key
   // "devDataIndex:defNum" -> {name, baseType}. Werden VOR ihrer Verwendung in
   // der Datei geschrieben (FIT-Spec-Vorgabe), ein einziger Vorwärts-Durchlauf
@@ -249,6 +261,17 @@ function parseFitArrayBuffer(buf) {
         const raw = readValue(bt, def.littleEndian, pos);
         if (raw !== null) lastTimestampRaw = raw;
       }
+      if (bt && known && known.array && bt.size && !bt.big && f.size >= bt.size) {
+        // Liste: mehrere Werte desselben Typs hintereinander
+        const arr = [];
+        for (let k = 0; k + bt.size <= f.size; k += bt.size) {
+          const raw = readValue(bt, def.littleEndian, pos + k);
+          arr.push(raw === null ? null : known.scale ? raw / known.scale : raw);
+        }
+        values[known.name] = arr;
+        pos += f.size;
+        continue;
+      }
       if (bt && known && bt.size && f.size >= bt.size) {
         const raw = readValue(bt, def.littleEndian, pos);
         if (raw !== null) {
@@ -288,6 +311,8 @@ function parseFitArrayBuffer(buf) {
       records.push(values);
     } else if (globalMesgNum === 19 && Object.keys(values).length) {
       laps.push(values);
+    } else if (globalMesgNum === 216 && Object.keys(values).length) {
+      timeInZone.push(values);
     } else if (globalMesgNum === 101 && Object.keys(values).length) {
       lengths.push(values);
     } else if (globalMesgNum === 206 && values.dev_data_index != null && values.field_def_num != null) {
@@ -352,12 +377,48 @@ function parseFitArrayBuffer(buf) {
     storeMessage(def.globalMesgNum, values);
   }
 
-  return { session: sessionFields, records, lengths, laps };
+  return { session: sessionFields, records, lengths, laps, timeInZone };
 }
 
 
 // Stand des Parsers - muss zu PARSER_VERSION in parse_fit.py passen.
-const FIT_PARSER_VERSION = 3;
+const FIT_PARSER_VERSION = 4;
+const FIT_HR_ZONE_CALC = ["custom", "percent_max_hr", "percent_hrr", "percent_lthr"];
+const FIT_MESG_SESSION = 18;
+
+// Pulszonen der Uhr - gleiche Form wie hr_zones_from_values() in parse_fit.py.
+function fitHrZonesFromValues(v) {
+  const nums = x => (Array.isArray(x) ? x : x == null ? [] : [x]).filter(n => typeof n === "number" && Number.isFinite(n));
+  const highs = nums(v.hr_zone_high_boundary), times = nums(v.time_in_hr_zone);
+  if (highs.length < 5 || highs.some((b, i) => i > 0 && b <= highs[i - 1]) || highs[0] < 30 || highs[highs.length - 1] > 250) return null;
+  let timeS = null;
+  if (times.length === highs.length + 1 || times.length === highs.length) {
+    timeS = times.slice(0, 6).map(t => Math.round(t * 10) / 10);
+    while (timeS.length < 6) timeS.push(0);
+  }
+  const c = v.hr_calc_type;
+  return {
+    lows: highs.slice(0, 5).map(h => Math.round(h) + 1),
+    time_s: timeS,
+    calc: c == null ? null : (FIT_HR_ZONE_CALC[c] || String(c)),
+    max_hr: v.max_heart_rate ?? null,
+    rest_hr: v.resting_heart_rate ?? null,
+    lthr: v.threshold_heart_rate ?? null,
+  };
+}
+
+// Wie get_hr_zones() in parse_fit.py: die Nachricht zur Session, sonst nur die
+// Grenzen aus einer Runden-Nachricht.
+function buildHrZones(list) {
+  let best = null;
+  for (const v of list || []) {
+    const z = fitHrZonesFromValues(v);
+    if (!z) continue;
+    if (v.reference_mesg === FIT_MESG_SESSION) return z;
+    if (!best) best = { ...z, time_s: null };
+  }
+  return best;
+}
 const FIT_MAX_LAPS = 100;
 const LAP_INTENSITY = ["active", "rest", "warmup", "cooldown", "recovery", "interval", "other"];
 const LAP_TRIGGER = ["manual", "time", "distance", "position_start", "position_lap", "position_waypoint", "position_marked", "session_end", "fitness_equipment"];
@@ -660,6 +721,7 @@ function buildWorkoutFromParsed(fname, parsed) {
     parser_version: FIT_PARSER_VERSION,
     stream: buildStream(parsed.records, startTime, sportRaw),
     laps: buildLaps(parsed.laps, startTime, sportRaw),
+    hr_zones: buildHrZones(parsed.timeInZone),
     is_summary: false,
   };
 }

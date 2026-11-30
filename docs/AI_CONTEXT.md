@@ -83,8 +83,9 @@ vorhanden sind):
 
 12. **Zusatzfakten (3.0, `js/ai/context-extras.js`, `extraContextLines()`)** —
     jeweils eine Zeile, nur mit genug Daten:
-    tatsächliche Intensität aus dem Puls (4 Wochen, locker/mittel/hart nach
-    Herzfrequenzreserve 70 %/80 %), Soll-Ist der letzten 14 Tage (gemacht,
+    tatsächliche Intensität aus dem Puls (4 Wochen, locker/mittel/hart =
+    Zone 1-2 / Zone 3 / Zone 4-5 der Pulszonen wie auf der Uhr, `hrZoneTable()`
+    in `js/analytics/zones.js`), Soll-Ist der letzten 14 Tage (gemacht,
     übersprungen, Dauer, als „leicht“ geplant aber zu hart gelaufen),
     7-Tage-Trend von HRV/Ruhepuls/Schlaf/Stress gegen die 4 Wochen davor
     (mit „fällt seit n Tagen“), besondere Tage aus dem Lifestyle-Protokoll

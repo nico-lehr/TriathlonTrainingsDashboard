@@ -25,5 +25,32 @@ class SportNameTest(unittest.TestCase):
         self.assertEqual(parse_fit.sport_name(None), "generic")
 
 
+class HrZonesTest(unittest.TestCase):
+    """FIT 'time_in_zone': Pulszonen der Uhr (Beispiel aus Garmin Connect:
+    Z1 100-119, Z2 120-139, Z3 140-159, Z4 160-179, Z5 ab 180)."""
+
+    def test_grenzen_und_zeiten(self):
+        z = parse_fit.hr_zones_from_values({
+            "reference_mesg": "session",
+            "hr_zone_high_boundary": (99, 119, 139, 159, 179),
+            "time_in_hr_zone": (0.0, 46.0, 2894.0, 609.0, 0.0, 0.0),
+            "hr_calc_type": "percent_max_hr", "max_heart_rate": 200, "resting_heart_rate": 48,
+        })
+        self.assertEqual(z["lows"], [100, 120, 140, 160, 180])
+        self.assertEqual(z["time_s"], [0.0, 46.0, 2894.0, 609.0, 0.0, 0.0])
+        self.assertEqual(z["calc"], "percent_max_hr")
+        self.assertEqual(z["max_hr"], 200)
+
+    def test_ungueltig(self):
+        self.assertIsNone(parse_fit.hr_zones_from_values({}))
+        self.assertIsNone(parse_fit.hr_zones_from_values({"hr_zone_high_boundary": (99, 119, 119, 159, 179)}))
+        self.assertIsNone(parse_fit.hr_zones_from_values({"hr_zone_high_boundary": (99, None, 139)}))
+
+    def test_ohne_zeiten(self):
+        z = parse_fit.hr_zones_from_values({"hr_zone_high_boundary": [99, 119, 139, 159, 179, 200]})
+        self.assertEqual(z["lows"], [100, 120, 140, 160, 180])
+        self.assertIsNone(z["time_s"])
+
+
 if __name__ == "__main__":
     unittest.main()

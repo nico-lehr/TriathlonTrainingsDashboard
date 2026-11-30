@@ -13,8 +13,6 @@
 //
 // Alle Funktionen sind rein (Daten als Parameter) und liefern "" ohne Daten.
 
-const CTX_EASY_HRR = 0.70;   // bis 70 % der Herzfrequenzreserve = locker (Z1-Z2)
-const CTX_HARD_HRR = 0.80;   // ab 80 % = hart (Z4-Z5)
 const CTX_TOO_HARD_SHARE = 0.25; // eine "lockere" Einheit mit > 25 % der Zeit über Z2 war zu hart
 
 function ctxDayKey(w) {
@@ -30,36 +28,18 @@ const ctxShort = key => { const d = new Date(key + "T00:00:00"); return `${d.get
 const ctxGroup = s => (typeof sportGroup === "function" ? sportGroup(s) : s);
 const ctxPct = x => `${Math.round(x * 100)} %`;
 
-// Zeit (Minuten) je Intensitätsband einer Einheit aus der Pulskurve:
-// { easy, mid, hard, total } oder null ohne brauchbare Pulsdaten.
-// Ohne Kurve zählt der Ø-Puls für die ganze Dauer.
-function ctxHrBands(w, profile) {
-  const max = profile && profile.maxHr, rest = profile && profile.restingHr;
-  if (!max || !rest || max <= rest) return null;
-  const hrr = max - rest;
-  const band = hr => { const r = (hr - rest) / hrr; return r < CTX_EASY_HRR ? "easy" : r < CTX_HARD_HRR ? "mid" : "hard"; };
-  const out = { easy: 0, mid: 0, hard: 0, total: 0 };
-  const s = w.stream;
-  if (s && Array.isArray(s.t) && Array.isArray(s.hr)) {
-    // Üblicher Punktabstand (Median): deutlich größere Sprünge sind Pausen.
-    const steps = [];
-    for (let i = 1; i < s.t.length; i++) if (s.t[i] > s.t[i - 1]) steps.push(s.t[i] - s.t[i - 1]);
-    steps.sort((a, b) => a - b);
-    const maxStep = steps.length ? Math.max(60, steps[Math.floor(steps.length / 2)] * 3) : 0;
-    for (let i = 1; i < s.t.length; i++) {
-      if (s.hr[i] == null || s.hr[i - 1] == null) continue;
-      const raw = s.t[i] - s.t[i - 1];
-      if (!(raw > 0) || raw > maxStep) continue; // Pausen nicht mitzählen
-      const dt = raw / 60;
-      out[band((s.hr[i] + s.hr[i - 1]) / 2)] += dt;
-      out.total += dt;
-    }
-  }
-  if (out.total < 5 && w.avg_hr && w.duration_min) {
-    const b = { easy: 0, mid: 0, hard: 0, total: w.duration_min };
-    b[band(w.avg_hr)] = w.duration_min;
-    return b;
-  }
+// Zeit (Minuten) je Intensitätsband einer Einheit: { easy, mid, hard, total }
+// oder null ohne brauchbare Pulsdaten. Bänder nach den Pulszonen der Uhr
+// (hrZoneTable, js/analytics/zones.js): locker = bis Zone 2, mittel = Zone 3,
+// hart = Zone 4-5. Zeiten von der Uhr, sonst aus der Pulskurve (ohne Pausen),
+// sonst zählt der Ø-Puls für die ganze Dauer.
+function ctxHrBands(w, profile, workouts) {
+  if (!w || typeof hrZoneTable !== "function") return null;
+  const t = hrZoneTable(w.sport, { workout: w, workouts, profile: profile || {} });
+  const m = t && hrZoneMinutes(w, t.lows);
+  if (!m) return null;
+  const out = { easy: m[0] + m[1] + m[2], mid: m[3], hard: m[4] + m[5] };
+  out.total = out.easy + out.mid + out.hard;
   return out.total >= 5 ? out : null;
 }
 
@@ -69,7 +49,7 @@ function ctxIntensityLine(workouts, profile, todayKey, days = 28) {
   (workouts || []).forEach(w => {
     const k = ctxDayKey(w);
     if (k < since || k > todayKey || w.is_summary || !["Schwimmen", "Rad", "Laufen"].includes(ctxGroup(w.sport))) return;
-    const b = ctxHrBands(w, profile);
+    const b = ctxHrBands(w, profile, workouts);
     if (!b) return;
     n++; ["easy", "mid", "hard", "total"].forEach(x => { sum[x] += b[x]; });
   });
@@ -119,7 +99,7 @@ function ctxAdherenceLines(planned, workouts, profile, todayKey, days = 14) {
     durSum += ratio; durN++;
     if (ratio < 0.7) tooShort.push(`${ctxShort(p.date)} ${p.sport} ${Math.round(actual.duration_min)} statt ${Math.round(p.duration_min)} min`);
     if (p.intensity === "leicht") {
-      const b = ctxHrBands(actual, profile);
+      const b = ctxHrBands(actual, profile, workouts);
       if (b && b.total && (b.mid + b.hard) / b.total > CTX_TOO_HARD_SHARE) tooHard.push(`${ctxShort(p.date)} ${p.sport} (${ctxPct((b.mid + b.hard) / b.total)} der Zeit über Z2)`);
     }
   });
@@ -232,7 +212,7 @@ function ctxRpeLine(workouts, profile, todayKey, max = 8) {
   const feel = v => (v == null ? "" : v >= 75 ? ", Gefühl sehr gut" : v >= 50 ? ", Gefühl gut" : v >= 25 ? ", Gefühl mäßig" : ", Gefühl schlecht");
   let mismatch = 0;
   const bits = list.map(w => {
-    const b = ctxHrBands(w, profile);
+    const b = ctxHrBands(w, profile, workouts);
     let note = "";
     if (b && b.total) {
       const easy = b.easy / b.total;
@@ -287,14 +267,14 @@ function ctxMemoryLine(planned, workouts, profile, todayKey, days = 90) {
   let easyN = 0, easyHard = 0;
   past.filter(p => p.status === "erledigt" && p.intensity === "leicht").forEach(p => {
     const a = p._actual && p._actual.sport === p.sport ? p._actual : ctxMatchActual(p, workouts);
-    const b = a && ctxHrBands(a, profile);
+    const b = a && ctxHrBands(a, profile, workouts);
     if (!b || !b.total) return;
     easyN++;
     if ((b.mid + b.hard) / b.total > CTX_TOO_HARD_SHARE) easyHard++;
   });
   if (easyN >= 4 && easyHard / easyN >= 0.4) bits.push(`lockere Einheiten werden oft zu hart gelaufen (${easyHard} von ${easyN}) - Pulsobergrenze klar nennen`);
   // RPE im Schnitt bei lockeren Einheiten
-  const rpes = (workouts || []).filter(w => w.rpe != null && ctxDayKey(w) >= since).map(w => ({ w, b: ctxHrBands(w, profile) }))
+  const rpes = (workouts || []).filter(w => w.rpe != null && ctxDayKey(w) >= since).map(w => ({ w, b: ctxHrBands(w, profile, workouts) }))
     .filter(x => x.b && x.b.total && x.b.easy / x.b.total >= 0.8).map(x => x.w.rpe);
   if (rpes.length >= 4) {
     const avg = rpes.reduce((a, b) => a + b, 0) / rpes.length;

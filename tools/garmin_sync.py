@@ -386,7 +386,7 @@ def store_workouts(session, athlete_id, fit_dir, fetched, stats):
 # Neue Felder des Parsers (PARSER_VERSION in parse_fit.py), die bei aelteren
 # Einheiten aus der archivierten .fit-Datei nachgetragen werden. Nur diese
 # Felder - alles andere in fit_data bleibt wie es ist.
-REPARSE_KEYS = ("rpe", "feel", "avg_temp_c", "max_temp_c", "laps", "parser_version")
+REPARSE_KEYS = ("rpe", "feel", "avg_temp_c", "max_temp_c", "laps", "hr_zones", "parser_version")
 REPARSE_PER_RUN = 200  # je Lauf hoechstens so viele - der Rest beim naechsten Mal
 REPARSE_DOWNLOADS_PER_RUN = 40  # fehlende Originaldateien je Lauf neu von Garmin holen
 

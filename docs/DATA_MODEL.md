@@ -115,7 +115,13 @@ gehalten wird. Felder, wie sie aktuell tatsächlich befüllt werden:
     { n: 1, start_s: 0, dur_s: 600, dist_m: 2000, hr: 140, max_hr: 150, speed: 3.33, power: null, np: null,
       cad: 170, ascent: 4, temp: 21, intensity: "warmup", trigger: "manual", step: 0 },
   ],                                  // intensity: active|rest|warmup|cooldown|recovery|interval|other
-  parser_version: 2,                  // Stand des Parsers (parse_fit.py PARSER_VERSION / FIT_PARSER_VERSION).
+  hr_zones: {                         // Pulszonen der Uhr (FIT time_in_zone der Session) oder null
+    lows: [100, 120, 140, 160, 180],  // Untergrenze Zone 1-5 in bpm (wie in Garmin Connect)
+    time_s: [0, 46, 2894, 609, 0, 0], // Sekunden je Zone 0 (unter Z1) bis 5, null wenn nicht geschrieben
+    calc: "percent_max_hr",           // percent_max_hr | percent_hrr | percent_lthr | custom
+    max_hr: 200, rest_hr: 48, lthr: null,
+  },                                  // Genutzt von hrZoneTable() (js/analytics/zones.js)
+  parser_version: 4,                  // Stand des Parsers (parse_fit.py PARSER_VERSION / FIT_PARSER_VERSION).
                                       // Ältere Garmin-Einheiten liest tools/garmin_sync.py (reparse_outdated)
                                       // beim nächsten Abruf aus der archivierten .fit-Datei nach.
   avg_mets: null,                     // Ø MET-Wert einer Quelle, falls vorhanden

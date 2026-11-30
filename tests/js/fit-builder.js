@@ -16,16 +16,17 @@ const T = { enum: [0x00, 1], sint8: [0x01, 1], uint8: [0x02, 1], uint16: [0x84, 
 const fitTime = d => Math.round(d.getTime() / 1000) - FIT_EPOCH;
 
 // messages: [{ num, fields: [[defNum, typeName, rawValue], ...] }, ...]
+// rawValue darf eine Liste sein (Listen-Feld, z. B. Zeit je Pulszone).
 function buildFit(messages) {
   const body = [];
   messages.forEach((m, i) => {
     const local = i % 16;
     body.push(0x40 | local, 0, 0, m.num & 0xFF, m.num >> 8, m.fields.length);
-    m.fields.forEach(([def, type]) => body.push(def, T[type][1], T[type][0]));
+    m.fields.forEach(([def, type, v]) => body.push(def, T[type][1] * (Array.isArray(v) ? v.length : 1), T[type][0]));
     body.push(local);
     m.fields.forEach(([, type, v]) => {
       const size = T[type][1];
-      for (let b = 0; b < size; b++) body.push((v >>> (8 * b)) & 0xFF);
+      (Array.isArray(v) ? v : [v]).forEach(x => { for (let b = 0; b < size; b++) body.push((x >>> (8 * b)) & 0xFF); });
     });
   });
   const header = [14, 0x20, 0x08, 0x08, ...[0, 8, 16, 24].map(s => (body.length >>> s) & 0xFF), 0x2E, 0x46, 0x49, 0x54];
@@ -35,7 +36,8 @@ function buildFit(messages) {
   return Uint8Array.from([...all, crc & 0xFF, crc >> 8]);
 }
 
-// Ein 20-min-Lauf mit 2 Intervall-Runden, RPE 7 und Gefühl "gut" (75).
+// Ein 20-min-Lauf mit 2 Intervall-Runden, RPE 7 und Gefühl "gut" (75) und
+// den Pulszonen der Uhr (Z1 100-119 … Z5 ab 180, % der max. HF).
 function sampleRunFit() {
   const start = new Date("2026-11-20T07:00:00Z");
   const t = s => fitTime(new Date(start.getTime() + s * 1000));
@@ -57,6 +59,11 @@ function sampleRunFit() {
       [253, "uint32", t(1200)], [2, "uint32", t(0)], [5, "enum", 1], [6, "enum", 0],
       [7, "uint32", 1200000], [8, "uint32", 1200000], [9, "uint32", 390000], [16, "uint8", 152], [17, "uint8", 173],
       [57, "sint8", 21], [58, "sint8", 24], [192, "uint8", 75], [193, "uint8", 70],
+    ] },
+    { num: 216, fields: [ // time_in_zone der Session
+      [253, "uint32", t(1200)], [0, "uint16", 18], [1, "uint16", 0],
+      [2, "uint32", [0, 0, 0, 600000, 600000, 0]], [6, "uint8", [99, 119, 139, 159, 179]],
+      [10, "enum", 1], [11, "uint8", 200], [12, "uint8", 48],
     ] },
   ]);
 }

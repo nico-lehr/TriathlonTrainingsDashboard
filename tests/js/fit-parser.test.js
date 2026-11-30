@@ -26,7 +26,7 @@ test("Uhr-Werte: gefühlte Anstrengung, Gefühl, Temperatur", () => {
   assert.strictEqual(w.feel, 75);
   assert.strictEqual(w.avg_temp_c, 21);
   assert.strictEqual(w.max_temp_c, 24);
-  assert.strictEqual(w.parser_version, 3);
+  assert.strictEqual(w.parser_version, 4);
 });
 
 test("Runden: Dauer, Puls, Tempo, Art und Auslöser", () => {
@@ -35,6 +35,11 @@ test("Runden: Dauer, Puls, Tempo, Art und Auslöser", () => {
   const [a, b] = w.laps;
   assert.deepStrictEqual([a.n, a.start_s, a.dur_s, a.hr, a.intensity, a.trigger], [1, 0, 600, 140, "warmup", "manual"]);
   assert.deepStrictEqual([b.n, b.start_s, b.dist_m, b.speed, b.hr, b.max_hr, b.intensity, b.trigger, b.cad, b.temp], [2, 600, 2100, 3.5, 165, 173, "interval", "time", 172, 21]);
+});
+
+test("Pulszonen der Uhr: Grenzen und Zeit je Zone (FIT time_in_zone)", () => {
+  const z = parseJs(sampleRunFit()).hr_zones;
+  assert.deepStrictEqual(z, { lows: [100, 120, 140, 160, 180], time_s: [0, 0, 0, 600, 600, 0], calc: "percent_max_hr", max_hr: 200, rest_hr: 48, lthr: null });
 });
 
 test("Python-Parser liest dieselben Werte (wenn fitdecode installiert ist)", t => {
@@ -50,5 +55,6 @@ test("Python-Parser liest dieselben Werte (wenn fitdecode installiert ist)", t =
     assert.deepStrictEqual(py[k], js[k], k);
   }
   assert.deepStrictEqual(py.laps, js.laps);
+  assert.deepStrictEqual(py.hr_zones, js.hr_zones);
   fs.rmSync(dir, { recursive: true, force: true });
 });

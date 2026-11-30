@@ -105,10 +105,11 @@ function computeWorkoutHrProfile(w, allData, binWidth = 3) {
   else if (sd < 25) variability = "Variabel";
   else variability = "Sehr variabel";
 
-  const span = maxHr - minHr;
-  const zoneBounds = [minHr, minHr + span * 0.2, minHr + span * 0.4, minHr + span * 0.6, minHr + span * 0.8, maxHr];
+  // Pulszonen wie auf der Uhr (js/analytics/zones.js) - null ohne Max-HF/Garmin-Zonen.
+  const zt = typeof hrZoneTable === "function" ? hrZoneTable(w.sport, { workout: w, workouts: allData }) : null;
+  const zoneLows = zt ? zt.lows : null;
 
-  return { minHr, maxHr, binWidth, binCount, ownDensity, compareDensity, variability, sd, zoneBounds, compareWorkouts: hasCompare };
+  return { minHr, maxHr, binWidth, binCount, ownDensity, compareDensity, variability, sd, zoneLows, compareWorkouts: hasCompare };
 }
 
 /* ---------- Belastungsprofil (Radar, 6 Achsen vs. Sportart-Ø) ---------- */

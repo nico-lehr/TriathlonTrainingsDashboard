@@ -8,19 +8,21 @@ const path = require("node:path");
 const vm = require("node:vm");
 
 const ROOT = path.join(__dirname, "..", "..");
-const SCRIPTS = ["js/utils/dates.js", "js/utils/formatting.js", "js/data/weather.js", "js/analytics/plan-adherence.js", "js/ai/context-extras.js"];
+const SCRIPTS = ["js/utils/dates.js", "js/utils/formatting.js", "js/data/weather.js", "js/analytics/zones.js", "js/analytics/plan-adherence.js", "js/ai/context-extras.js"];
 const app = vm.createContext({ window: {}, athleteProfile: {}, apiCall: () => Promise.resolve({}), sportGroup: s => s });
 SCRIPTS.forEach(f => vm.runInContext(fs.readFileSync(path.join(ROOT, f), "utf8"), app, { filename: f }));
 app.__ = {};
 const call = (fn, ...args) => { app.__.args = args; return JSON.parse(JSON.stringify(vm.runInContext(`${fn}(...__.args)`, app))); };
 
 const TODAY = "2026-10-12";
-const PROFILE = { maxHr: 190, restingHr: 50 }; // HFR 140: locker < 148, hart >= 162
+// Ohne Garmin-Zonen: Garmin-Standard nach % der Max-HF 190 ->
+// Zone 3 ab 133, Zone 4 ab 152: locker < 133, mittel 133-151, hart >= 152
+const PROFILE = { maxHr: 190, restingHr: 50 };
 const day = n => { const d = new Date(TODAY + "T00:00:00"); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 const run = (date, hr, extra = {}) => ({ date: date + "T07:00:00", sport: "Laufen", duration_min: 40, avg_hr: hr, ...extra });
 
 test("Intensität aus dem Puls statt aus den geplanten Etiketten", () => {
-  const ws = [run(day(-2), 140), run(day(-4), 140), run(day(-6), 155), run(day(-8), 170)];
+  const ws = [run(day(-2), 125), run(day(-4), 125), run(day(-6), 145), run(day(-8), 165)];
   const line = call("ctxIntensityLine", ws, PROFILE, TODAY);
   assert.match(line, /50 % locker \(Z1-2\), 25 % mittel \(Z3\), 25 % hart/);
   assert.match(line, /deutlich zu wenig locker/);
@@ -28,7 +30,7 @@ test("Intensität aus dem Puls statt aus den geplanten Etiketten", () => {
 });
 
 test("Pulskurve zählt zeitgewichtet, Pausen nicht", () => {
-  const t = [0, 600, 1200, 1800, 9000], hr = [140, 140, 170, 170, 170];
+  const t = [0, 600, 1200, 1800, 9000], hr = [125, 125, 160, 160, 160];
   const b = call("ctxHrBands", { stream: { t, hr }, duration_min: 30 }, PROFILE);
   assert.deepStrictEqual([Math.round(b.easy), Math.round(b.mid), Math.round(b.hard)], [10, 10, 10]); // 7200-s-Lücke fällt raus
 });
@@ -106,7 +108,7 @@ test("Gedächtnis: oft ausgelassener Wochentag, zu harte lockere Einheiten, Hitz
     planned.push({ date: tue, sport: "Rad", duration_min: 60, intensity: "mittel", status: k <= 4 ? "uebersprungen" : "erledigt" });
     const thu = day(-7 * k + 3);
     planned.push({ date: thu, sport: "Laufen", duration_min: 45, intensity: "leicht", status: "erledigt" });
-    ws.push(run(thu, k <= 3 ? 160 : 135, { avg_temp_c: k <= 3 ? 27 : 12 }));
+    ws.push(run(thu, k <= 3 ? 155 : 130, { avg_temp_c: k <= 3 ? 27 : 12 }));
   }
   const line = call("ctxMemoryLine", planned, ws, PROFILE, TODAY);
   assert.match(line, /Dienstags fällt oft aus \(4 von 6 übersprungen\)/);
