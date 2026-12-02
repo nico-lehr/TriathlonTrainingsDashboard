@@ -60,3 +60,6 @@ venv/
 .vscode/
 *.swp
 *.swo
+
+# Modell-Vergleich (tools/benchmark/model_benchmark.py) - Antworten zu Beispieldaten, bleiben lokal
+benchmark-ergebnisse/

@@ -4,6 +4,17 @@ Jede Version hat hier einen Abschnitt `## <Versionsnummer>` (genau wie in der
 Datei `VERSION`). Der Text darunter erscheint auf GitHub als Release-Text und
 im Dashboard unter „Was ist neu?“. Neueste Version oben.
 
+## 3.2.3
+
+**Neu: Modell-Vergleich für den KI-Coach (für den Betreiber)**
+- Ein Test-Skript findet heraus, welches Claude-Modell für welche Aufgabe das beste Preis/Leistungs-Verhältnis hat.
+- Es schickt 16 echte Anfragen der App mit Beispieldaten an Haiku, Sonnet und Opus. Getestet werden Trainingsplan, Tages-Check, Analysen, Morgenbericht, Chat, Mobility und Empfehlungen, jede Anfrage dreimal. Beim Trainingsplan wird zusätzlich „wenig“ und „mehr“ Nachdenken verglichen.
+- Für jede Antwort werden Dauer, Kosten und Technik geprüft (passt das Format, ist sie zu lang, stehen Zahlen drin, die es gar nicht gibt).
+- Opus bewertet danach alle Antworten blind, ohne zu wissen, welches Modell sie geschrieben hat.
+- Am Ende steht ein Bericht mit einer Empfehlung für jeden Bereich in den KI-Einstellungen.
+- Start im Projektordner: `.venv/bin/python tools/benchmark/model_benchmark.py` (Windows: `py -3 tools\benchmark\model_benchmark.py`). Vor dem Start nennt das Skript die geschätzten Kosten und fragt nach. Der Schlüssel bleibt auf dem Server.
+- An der App selbst ändert sich nichts.
+
 ## 3.2.2
 
 **Geändert: Erholung läuft über den Tag mit**
