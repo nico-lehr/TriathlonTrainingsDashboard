@@ -331,6 +331,14 @@ function buildCompactContext(goal, { forPlan = false } = {}) {
   // Hilfsmittel, Mobility-Rückmeldungen - fließt in jede Empfehlung und Planung.
   if (typeof trainingProfileContextLines === "function") trainingProfileContextLines().forEach(l => lines.push(l));
 
+  // Ergebnis des letzten Zugfrequenz-Trainings (js/analytics/swim-intervals.js),
+  // damit Ziel-Tipps und Coach-Chat darauf aufbauen. Der Plan bekommt es über
+  // swimTechniqueContextText().
+  if (!forPlan && typeof latestSwimRateSessionLine === "function") {
+    const rl = latestSwimRateSessionLine(DATA);
+    if (rl) lines.push(rl);
+  }
+
   return lines.join("\n");
 }
 
@@ -623,7 +631,13 @@ function buildWorkoutAnalysisContext(w, comparable) {
   if (w.feel != null) bits.push(`Gefühl (Uhr) ${Math.round(w.feel)}/100`);
   if (w.avg_temp_c != null) bits.push(`Temperatur Ø ${Math.round(w.avg_temp_c)} °C${w.avg_temp_c >= 25 ? " (warm - Puls höher als sonst normal)" : ""}`);
   lines.push(`Diese Einheit: ${bits.filter(Boolean).join(" | ")}`);
-  if (typeof ctxLapsLine === "function") {
+  // Schwimmen im Becken: Werte JE INTERVALL aus den Bahnen (Zugfrequenz,
+  // Züge pro Bahn, SWOLF, Zuglänge, Puls) und - bei einem Zugfrequenz-
+  // Training - die fertige Auswertung der Frequenz-Stufen
+  // (js/analytics/swim-intervals.js). Ersetzt dann die einfache Rundenzeile.
+  const swimLines = typeof swimIntervalContextLines === "function" ? swimIntervalContextLines(w, comparable) : [];
+  if (swimLines.length) lines.push(...swimLines);
+  else if (typeof ctxLapsLine === "function") {
     const lapLine = ctxLapsLine(w);
     if (lapLine) lines.push(lapLine);
   }
@@ -643,7 +657,8 @@ function buildWorkoutAnalysisContext(w, comparable) {
   const groupNote = indoor
     ? " - die Gruppe enthält ausschließlich Indoor-Einheiten, die Ähnlichkeit wurde über die DAUER (±20%) bestimmt, nicht über die Distanz"
     : "";
-  lines.push(`Vergleichsgruppe: ${comparable.length} ähnliche ${comparisonGroupLabel(w)}-Einheiten VOR dieser Einheit${spanBits.length ? " (" + spanBits.join("") + ")" : ""}${groupNote}`);
+  if (!comparable.length) lines.push("Vergleichsgruppe: keine ähnlichen früheren Einheiten - Auswertung nur aus dieser Einheit selbst.");
+  else lines.push(`Vergleichsgruppe: ${comparable.length} ähnliche ${comparisonGroupLabel(w)}-Einheiten VOR dieser Einheit${spanBits.length ? " (" + spanBits.join("") + ")" : ""}${groupNote}`);
 
   const avgPaceSec = averageComparisonStat(comparable.map(o => ({ v: paceOrSpeedSeconds(o) })), "v");
   const thisPaceSec = paceOrSpeedSeconds(w);
