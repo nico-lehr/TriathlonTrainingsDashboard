@@ -4,6 +4,18 @@ Jede Version hat hier einen Abschnitt `## <Versionsnummer>` (genau wie in der
 Datei `VERSION`). Der Text darunter erscheint auf GitHub als Release-Text und
 im Dashboard unter „Was ist neu?“. Neueste Version oben.
 
+## 3.2.4
+
+**Neu: Der Coach wertet Zugfrequenz-Trainings und jedes Schwimm-Intervall aus**
+- Bisher kannte der KI-Coach beim Schwimmen nur Durchschnittswerte der ganzen Einheit. Bei einem Zugfrequenz-Training (z. B. 4×100 m mit 26, 30, 34 und 38 Zügen pro Minute) sagt ein Durchschnitt aber nichts – darum ist der Coach darauf gar nicht eingegangen.
+- Jetzt teilt die App jede Beckeneinheit in ihre Intervalle (über die Runden der Uhr, sonst über Wechsel der Zugfrequenz). Für jedes Intervall: Tempo pro 100 m, Zugfrequenz, Züge pro 25 m, SWOLF, Strecke pro Zug, Puls, Pause und ob Tempo oder Züge zur letzten Bahn hin nachlassen.
+- Der SWOLF wird je Intervall verglichen (bestes und schlechtestes Intervall) und mit früheren ähnlichen Einheiten.
+- Ein Zugfrequenz-Training erkennt die App am Namen, an deiner Notiz oder am geplanten Training („Zugfrequenz“, „Tempo Trainer“, „SPM“ …) oder daran, dass die Frequenz bewusst stark verändert wurde.
+- Daraus rechnet sie: was dir 1 Zug pro Minute mehr an Tempo bringt und an Zuglänge kostet, die effizienteste Frequenz (niedrigster SWOLF), ab welcher Frequenz du nicht mehr schneller wirst, einen Zielbereich und wie das zu deiner gewohnten Frequenz passt.
+- Die Auswertung einer solchen Einheit geht zuerst und ausführlich darauf ein, mit konkreten Vorschlägen fürs nächste Schwimmen. Sie klappt auch, wenn es noch keine ähnlichen früheren Einheiten gibt.
+- Coach-Chat, Ziel-Tipps und der Trainingsplan kennen das Ergebnis deines letzten Zugfrequenz-Trainings und bauen darauf auf.
+- Ältere Auswertungen zeigen den Hinweis „Neu auswerten“.
+
 ## 3.2.3
 
 **Neu: Modell-Vergleich für den KI-Coach (für den Betreiber)**

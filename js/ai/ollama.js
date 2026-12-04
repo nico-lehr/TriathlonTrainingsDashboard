@@ -535,7 +535,7 @@ async function replanFromCoachNote(note) {
 
 // Version des Auswertungs-Kontexts: ältere Auswertungen (ohne Zeitlinie,
 // Körperwerte, "seitdem absolviert") bekommen in der Ansicht einen Hinweis.
-const WORKOUT_ANALYSIS_CTX = 3; // 3: mit Einordnung der Messwerte (2.4.40)
+const WORKOUT_ANALYSIS_CTX = 4; // 3: mit Einordnung der Messwerte (2.4.40); 4: Schwimm-Intervalle + Zugfrequenz-Training (3.2.4)
 
 function workoutsBefore(w, all) {
   return w && w._date ? all.filter(o => !o._date || o._date < w._date) : all;
@@ -547,7 +547,10 @@ async function generateWorkoutAnalysis(file) {
   // Nur Einheiten VOR dieser vergleichen - spätere (z. B. ein CSS-Test am
   // Tag danach) stehen getrennt als "seitdem absolviert" im Kontext.
   const comparable = findComparableWorkouts(w, workoutsBefore(w, ALL));
-  if (comparable.length < 3) {
+  // Ein Zugfrequenz-Training lässt sich auch ohne Vergleichsgruppe auswerten:
+  // Die Frequenz-Stufen derselben Einheit werden miteinander verglichen.
+  const rateSession = typeof swimRateAnalysis === "function" && (swimRateAnalysis(w) || {}).isRateSession;
+  if (comparable.length < 3 && !rateSession) {
     workoutAnalysisCache[file] = {
       analysis: null, analysisAt: null, loading: false,
       // Nennt die konkrete Vergleichsgruppe, damit nachvollziehbar ist, warum

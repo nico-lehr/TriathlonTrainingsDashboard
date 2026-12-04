@@ -93,6 +93,11 @@ function chatWorkoutLine(w) {
   if (w.avg_hr != null) bits.push(`Ø HF ${w.avg_hr}`);
   if (w.training_load != null) bits.push(`Load ${Math.round(w.training_load)}`);
   if (w.rpe != null) bits.push(`RPE ${chatNum(w.rpe, 0)}/10`);
+  if (w.avg_stroke_rate != null) bits.push(`Ø ${chatNum(w.avg_stroke_rate, 0)} Züge/min`);
+  if (w.avg_swolf != null) bits.push(`Ø SWOLF ${chatNum(w.avg_swolf, 0)}`);
+  if (w.lengths && typeof swimRateAnalysis === "function") {
+    try { const a = swimRateAnalysis(w); if (a && a.isRateSession) bits.push(`Zugfrequenz-Training ${chatNum(a.rateMin, 0)}–${chatNum(a.rateMax, 0)}/min (Details als Anhang „Ein Training“)`); } catch (e) { /* ohne */ }
+  }
   return `- ${bits.join(" · ")}`;
 }
 
@@ -127,6 +132,12 @@ function buildCoachChatOverview() {
   if (others.length) out.push(`Weitere Ziele: ${others.map(g => `${g.name} (${g.sport}, ${g.date}${g.priority ? ", Priorität " + g.priority : ""})`).join(" | ")}`);
   const recent = chatWorkoutsSince(14);
   out.push(`Absolvierte Einheiten der letzten 14 Tage:\n${recent.length ? recent.map(chatWorkoutLine).join("\n") : "- (keine)"}`);
+  // Das jüngste Zugfrequenz-Training der letzten 14 Tage geht mit allen
+  // Intervall-Werten mit - ohne dass der Athlet es extra anhängen muss.
+  if (typeof swimRateAnalysis === "function" && typeof swimIntervalContextLines === "function") {
+    const rateW = [...recent].reverse().find(w => { try { const a = w.lengths && swimRateAnalysis(w); return a && a.isRateSession; } catch (e) { return false; } });
+    if (rateW) out.push(`Details zum Zugfrequenz-Training vom ${chatDay(chatWorkoutDay(rateW))}:\n${swimIntervalContextLines(rateW, []).join("\n")}`);
+  }
   out.push(`Geplante Einheiten der nächsten 14 Tage:\n${chatPlanLines(14).join("\n")}`);
   return out.filter(Boolean).join("\n");
 }
@@ -152,7 +163,9 @@ function chatWorkoutDetail(w) {
     if (comparable.length && typeof buildWorkoutAnalysisContext === "function") return buildWorkoutAnalysisContext(w, comparable);
   } catch (e) { /* einfache Fassung unten */ }
   lines.push(`Diese Einheit: ${chatWorkoutLine(w).slice(2)}`);
-  if (typeof ctxLapsLine === "function") { const l = ctxLapsLine(w); if (l) lines.push(l); }
+  const swimLines = typeof swimIntervalContextLines === "function" ? swimIntervalContextLines(w, []) : [];
+  if (swimLines.length) lines.push(...swimLines);
+  else if (typeof ctxLapsLine === "function") { const l = ctxLapsLine(w); if (l) lines.push(l); }
   const note = typeof getWorkoutNote === "function" ? getWorkoutNote(w.file) : null;
   if (note && note.note) lines.push(`Eigene Notiz: "${note.note}"`);
   return lines.join("\n");
@@ -239,6 +252,7 @@ So antwortest du:
 - Deutsch, du-Form, einfache Worte - auch Fachfremde sollen es verstehen. Fachbegriffe kurz erklären.
 - Ehrlich und konkret: stütze dich auf die Daten oben und nenne die Zahlen, auf die du dich beziehst. Fehlen Daten, sag das und erfinde nichts; schlag ggf. vor, was der Athlet anhängen kann (ein Training, die letzten 3 Monate, Erholung 30 Tage, Plan 6 Wochen).
 - Diskutiere auf Augenhöhe: Wenn der Athlet etwas vorhat, das du für ungünstig hältst, sag es mit Begründung - die Entscheidung bleibt seine.
+- Steht oben ein Zugfrequenz-Training mit berechneten Werten (Frequenz-Stufen, SWOLF, Zuglänge, Zielbereich) und fragt der Athlet nach dem Schwimmen oder diesem Training: geh konkret auf diese Werte ein, erklär was sie bedeuten und was er daraus fürs nächste Schwimmen macht. Nicht selbst nachrechnen.
 - Bei Schmerzen, Verletzungen oder gesundheitlichen Warnzeichen: vorsichtig sein und zu Ärztin/Arzt bzw. Physiotherapie raten, keine Diagnosen.
 - So lang wie nötig, so kurz wie möglich. Struktur nur mit einfachen Mitteln: Absätze, Listen mit "- ", **fett** für das Wichtigste.
 - Du kannst den Trainingsplan NICHT selbst ändern. Möchte der Athlet eine Änderung (oder hast du eine empfohlen und er stimmt zu), schreib sie zusätzlich in "plan_aenderung": eine vollständige, eigenständige Anweisung an den Planer, so wie eine Nachricht "Sag dem Coach Bescheid" - mit Datum (JJJJ-MM-TT), Sportart, Titel, Dauer, Intensität, ggf. genauem Ablauf, und ob die Einheit zusätzlich ist oder etwas ersetzt. Der Athlet bekommt dafür einen Knopf "Übernehmen". Sonst "plan_aenderung": null. Ändere nichts ungefragt.
