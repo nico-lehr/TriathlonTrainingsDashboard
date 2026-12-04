@@ -260,6 +260,46 @@ Empfehlung + Begründung. Die Begründung darf nur Zahlen aus den Fakten
 nutzen; dieselben Fakten sieht der Athlet unter jeder Empfehlung
 („Grundlage“).
 
+## Lessons Learned und Erkenntnis-Buch (ab 3.3.0)
+
+`js/data/lessons-learned.js` ist das Gedächtnis des Coaches über einzelne
+Trainings hinaus (früher als `training_memory` geplant, siehe unten).
+
+* **Fakten je Einheit, ohne KI** (`buildLessonFacts`): Plan erfüllt?,
+  Vergleich mit ähnlichen früheren Einheiten (Tempo/Puls/Leistung, „effizienter“
+  oder „zäher als sonst“), die Einordnung der Messwerte
+  (`workoutMetricInsightLines`), Split, Zugfrequenz-Ergebnis
+  (`swimIntervalContextLines`), RPE/Gefühl/Bewertung/Notiz, Temperatur.
+  `refreshLessonFacts()` legt sie nach jedem `renderAll()` (entprellt) für
+  neue Einheiten an und hält die letzten 14 Tage aktuell.
+* **Auswertung nach jedem Training**: `runLessonsAuto()` wertet neue
+  Trainings der letzten 3 Tage automatisch aus (`generateWorkoutAnalysis`),
+  höchstens 3-mal am Tag und nur, wenn jemand die App benutzt
+  (`userIsActive`). Abschaltbar in der Karte „Was der Coach gelernt hat“.
+  Seit 3.3.0 läuft die Auswertung auch mit weniger als 3 ähnlichen Einheiten.
+* **Erkenntnis-Buch**: `lessonsPromptAddon(w)` hängt an den Auswertungs-Prompt
+  die Erkenntnisse der Sportart (mit ID und Status) und verlangt eine
+  Schlusszeile `LESSONS_JSON: {...}` mit Erkenntnissen, „nächstes Mal“,
+  Test-Idee und Urteilen je Erkenntnis (`bestaetigt`, `widerspricht`,
+  `anpassen` mit `neue_fassung`, `neu`). `recordLessonsFromAnalysis()` trennt
+  die Zeile vom Text und arbeitet sie ein. Die KI urteilt nur über die eine
+  Einheit; **wie sicher** eine Erkenntnis ist, rechnet `learningState()`:
+  Belege mit Halbwertszeit 90 Tage, Widerspruch zählt 1,5-fach, Belege zu
+  einer älteren Fassung halb, eigenes Urteil des Athleten doppelt.
+  Status: Vermutung → gesichert (≥ 3 Bestätigungen, Vertrauen ≥ 60 %),
+  wackelt (neuester Beleg widerspricht), verworfen (überwiegend widerlegt
+  oder vom Athleten verworfen), veraltet (150 Tage ohne Beleg). Jede
+  Änderung steht im Verlauf der Erkenntnis. Doppelte „neue“ Aussagen werden
+  als Bestätigung der vorhandenen gezählt (`findSimilarLearning`).
+* **Chat**: Der Coach-Chat bekommt das Buch und kann in `"erkenntnisse"`
+  eintragen, was der Athlet selbst über sich sagt (`applyChatLearnings`).
+* **Wer liest es**: Coach-Chat (`lessonsContextLines()`: aktive
+  Erkenntnisse, verworfene Annahmen, offene Fragen, Lessons der letzten 21
+  Tage), Trainingsplan (`forPlan: true`: höchstens 8 Erkenntnisse und 3
+  offene Fragen; eine Einheit darf gezielt eine Frage prüfen), Vorschau einer
+  geplanten Einheit (`lessonsForComparable` + Buch der Sportart) und jede
+  neue Auswertung.
+
 ## Priorität, falls der Kontext eingekürzt werden muss
 
 Absteigend nach Wichtigkeit (siehe AI_RULES Abschnitt 8), noch nicht als
@@ -291,8 +331,10 @@ Aktuell umgesetzt: `athlete_profile`, ein Teil von `athlete_state`
 (Form/ACWR über die Analytics-Funktionen), `training_summary` (letzte 4
 Wochen), `health_summary` (Erholungs-Check + Logbuch).
 
+Seit 3.3.0 umgesetzt: ein strukturiertes `training_memory` als
+Erkenntnis-Buch (siehe „Lessons Learned und Erkenntnis-Buch“).
+
 Noch nicht umgesetzt (spätere Ausbaustufen, siehe AI_RULES Abschnitt 6):
-ein strukturiertes `training_memory` (Freitext-Beobachtungen über Zeit,
-über den reinen Logbuch-Datensatz hinaus), ein explizites Token-Budget mit
+ein explizites Token-Budget mit
 harter Kürzung nach Priorität, sowie Chat-/adaptive-Coaching-Funktionen
 (AI_RULES Abschnitt 27, Punkte 8–10).

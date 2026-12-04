@@ -139,6 +139,8 @@ function buildCoachChatOverview() {
     if (rateW) out.push(`Details zum Zugfrequenz-Training vom ${chatDay(chatWorkoutDay(rateW))}:\n${swimIntervalContextLines(rateW, []).join("\n")}`);
   }
   out.push(`Geplante Einheiten der nächsten 14 Tage:\n${chatPlanLines(14).join("\n")}`);
+  // Lessons Learned / Erkenntnis-Buch (js/data/lessons-learned.js)
+  try { if (typeof lessonsContextLines === "function") out.push(...lessonsContextLines()); } catch (e) { /* optional */ }
   return out.filter(Boolean).join("\n");
 }
 
@@ -253,12 +255,13 @@ So antwortest du:
 - Ehrlich und konkret: stütze dich auf die Daten oben und nenne die Zahlen, auf die du dich beziehst. Fehlen Daten, sag das und erfinde nichts; schlag ggf. vor, was der Athlet anhängen kann (ein Training, die letzten 3 Monate, Erholung 30 Tage, Plan 6 Wochen).
 - Diskutiere auf Augenhöhe: Wenn der Athlet etwas vorhat, das du für ungünstig hältst, sag es mit Begründung - die Entscheidung bleibt seine.
 - Steht oben ein Zugfrequenz-Training mit berechneten Werten (Frequenz-Stufen, SWOLF, Zuglänge, Zielbereich) und fragt der Athlet nach dem Schwimmen oder diesem Training: geh konkret auf diese Werte ein, erklär was sie bedeuten und was er daraus fürs nächste Schwimmen macht. Nicht selbst nachrechnen.
+- Erkenntnis-Buch: Sagt der Athlet etwas, das eine Erkenntnis (L…) klar bestätigt oder ihr widerspricht (z. B. "das stimmt bei mir nicht, ich laufe bei Hitze genauso"), oder nennt er eine neue dauerhafte Erfahrung über sich, trag das in "erkenntnisse" ein: [{"id":"L3","urteil":"bestaetigt|widerspricht|anpassen","neue_fassung":"nur bei anpassen","beleg":"was der Athlet gesagt hat"}] bzw. für Neues {"urteil":"neu","sport":"Laufen|Rad|Schwimmen|Kraft|Allgemein","thema":"1-2 Wörter","aussage":"...","pruefen":"wie man es prüft","beleg":"..."}. Nur eigene Aussagen des Athleten, nie deine Vermutungen. Sonst "erkenntnisse": null.
 - Bei Schmerzen, Verletzungen oder gesundheitlichen Warnzeichen: vorsichtig sein und zu Ärztin/Arzt bzw. Physiotherapie raten, keine Diagnosen.
 - So lang wie nötig, so kurz wie möglich. Struktur nur mit einfachen Mitteln: Absätze, Listen mit "- ", **fett** für das Wichtigste.
 - Du kannst den Trainingsplan NICHT selbst ändern. Möchte der Athlet eine Änderung (oder hast du eine empfohlen und er stimmt zu), schreib sie zusätzlich in "plan_aenderung": eine vollständige, eigenständige Anweisung an den Planer, so wie eine Nachricht "Sag dem Coach Bescheid" - mit Datum (JJJJ-MM-TT), Sportart, Titel, Dauer, Intensität, ggf. genauem Ablauf, und ob die Einheit zusätzlich ist oder etwas ersetzt. Der Athlet bekommt dafür einen Knopf "Übernehmen". Sonst "plan_aenderung": null. Ändere nichts ungefragt.
 - "titel": 2-5 Wörter, worum es in diesem Gespräch geht.
 
-Antwortformat: {"antwort":"...","plan_aenderung":null,"titel":"..."}`;
+Antwortformat: {"antwort":"...","plan_aenderung":null,"erkenntnisse":null,"titel":"..."}`;
 }
 
 // Antwort der KI lesen. Kein gültiges JSON -> der ganze Text ist die Antwort.
@@ -271,7 +274,8 @@ function parseCoachChatResponse(raw) {
   }
   const prop = typeof data.plan_aenderung === "string" && data.plan_aenderung.trim() ? data.plan_aenderung.trim().slice(0, 2000) : null;
   const title = typeof data.titel === "string" && data.titel.trim() ? data.titel.trim().slice(0, 60) : null;
-  return { answer: data.antwort.trim(), proposal: prop, title };
+  const learnings = Array.isArray(data.erkenntnisse) ? data.erkenntnisse.slice(0, 3) : [];
+  return { answer: data.antwort.trim(), proposal: prop, title, learnings };
 }
 
 // Nachricht senden und auf die Antwort warten. Gibt die Antwort-Nachricht zurück.
@@ -292,6 +296,10 @@ async function sendCoachChatMessage(chatId, text, attachments = []) {
     reply = { id: coachChatId("m"), role: "coach", text: res.answer || "…", at: new Date().toISOString(),
       ...(res.proposal ? { proposal: { note: res.proposal, state: "open" } } : {}) };
     if (res.title && chat.messages.filter(m => m.role === "coach" && !m.error).length === 0) chat.title = res.title;
+    // Was der Athlet über sich sagt, fließt ins Erkenntnis-Buch (js/data/lessons-learned.js).
+    if (res.learnings && res.learnings.length && typeof applyChatLearnings === "function") {
+      try { reply.learnings = applyChatLearnings(res.learnings); } catch (e) { /* optional */ }
+    }
   } catch (e) {
     const msg = typeof describeAiError === "function" ? describeAiError(e) : (e.message || String(e));
     reply = { id: coachChatId("m"), role: "coach", text: msg, at: new Date().toISOString(), error: true };

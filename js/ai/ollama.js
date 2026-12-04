@@ -547,25 +547,19 @@ async function generateWorkoutAnalysis(file) {
   // Nur Einheiten VOR dieser vergleichen - spätere (z. B. ein CSS-Test am
   // Tag danach) stehen getrennt als "seitdem absolviert" im Kontext.
   const comparable = findComparableWorkouts(w, workoutsBefore(w, ALL));
-  // Ein Zugfrequenz-Training lässt sich auch ohne Vergleichsgruppe auswerten:
-  // Die Frequenz-Stufen derselben Einheit werden miteinander verglichen.
-  const rateSession = typeof swimRateAnalysis === "function" && (swimRateAnalysis(w) || {}).isRateSession;
-  if (comparable.length < 3 && !rateSession) {
-    workoutAnalysisCache[file] = {
-      analysis: null, analysisAt: null, loading: false,
-      // Nennt die konkrete Vergleichsgruppe, damit nachvollziehbar ist, warum
-      // z.B. Outdoor-Fahrten bei einer Indoor-Einheit absichtlich nicht zählen.
-      error: `Noch nicht genug ähnliche frühere Einheiten für einen Vergleich (aktuell ${comparable.length}, mindestens 3 nötig — ${comparisonGroupLabel(w)}, ${isIndoorRide(w) ? "Dauer" : "Distanz/Dauer"} ±20%).`,
-    };
-    saveWorkoutAnalysisCache();
-    renderWorkoutAnalysisBlock(file);
-    return;
-  }
+  // Ein Zugfrequenz-Training vergleicht ohnehin seine eigenen Frequenz-Stufen.
+  // Seit 3.3.0 (Lessons Learned) wird JEDES Training ausgewertet, auch mit
+  // weniger als 3 ähnlichen früheren Einheiten: Der Kontext sagt dann
+  // "Auswertung nur aus dieser Einheit selbst", und die Einheit kann trotzdem
+  // Erkenntnisse bestätigen, anpassen oder ihnen widersprechen.
   workoutAnalysisCache[file] = { ...(workoutAnalysisCache[file] || {}), loading: true, error: null };
   renderWorkoutAnalysisBlock(file);
   try {
-    const prompt = buildWorkoutAnalysisPrompt(w, comparable);
-    const text = await callAiText(prompt, { task: "analysis" });
+    // Lessons Learned (js/data/lessons-learned.js): Erkenntnis-Buch mitgeben,
+    // die JSON-Schlusszeile der Antwort ins Buch übernehmen und abtrennen.
+    const prompt = buildWorkoutAnalysisPrompt(w, comparable) + (typeof lessonsPromptAddon === "function" ? lessonsPromptAddon(w) : "");
+    const raw = await callAiText(prompt, { task: "analysis" });
+    const text = typeof recordLessonsFromAnalysis === "function" ? recordLessonsFromAnalysis(w, raw) : raw;
     workoutAnalysisCache[file] = { analysis: text, analysisAt: new Date().toISOString(), loading: false, error: null, ctx: WORKOUT_ANALYSIS_CTX };
   } catch (e) {
     workoutAnalysisCache[file] = { ...(workoutAnalysisCache[file] || {}), loading: false, error: describeAiError(e, "analysis") };

@@ -30,7 +30,10 @@ function setup(aiAnswer) {
 
 test("Antwort lesen: JSON mit Vorschlag, Titel; kaputtes JSON -> Text ist die Antwort", () => {
   const r = plain(run(`parseCoachChatResponse('{"antwort":"Mach locker.","plan_aenderung":"2026-11-26: Laufen 40 min leicht statt Intervalle","titel":"Müde Beine"}')`));
-  assert.deepStrictEqual(r, { answer: "Mach locker.", proposal: "2026-11-26: Laufen 40 min leicht statt Intervalle", title: "Müde Beine" });
+  assert.deepStrictEqual(r, { answer: "Mach locker.", proposal: "2026-11-26: Laufen 40 min leicht statt Intervalle", title: "Müde Beine", learnings: [] });
+  // Was der Athlet über sich sagt, kommt als "erkenntnisse" fürs Erkenntnis-Buch mit
+  const l = plain(run(`parseCoachChatResponse('{"antwort":"Ok","erkenntnisse":[{"id":"L2","urteil":"widerspricht","beleg":"stimmt nicht"}]}')`));
+  assert.deepStrictEqual(l.learnings, [{ id: "L2", urteil: "widerspricht", beleg: "stimmt nicht" }]);
   assert.strictEqual(run(`parseCoachChatResponse('{"antwort":"Ok","plan_aenderung":null}').proposal`), null);
   assert.strictEqual(run(`parseCoachChatResponse("Einfach nur Text").answer`), "Einfach nur Text");
 });
