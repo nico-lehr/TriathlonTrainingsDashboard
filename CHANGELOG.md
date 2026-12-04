@@ -10,6 +10,7 @@ im Dashboard unter „Was ist neu?“. Neueste Version oben.
 - Die Intervall-Tabelle ist jetzt eingeklappt. Mit „Alle Intervall-Details“ klappst du sie bei Bedarf auf.
 - Bei einem Zugfrequenz-Training antwortet der Coach jetzt kurz in drei Absätzen: das Fazit (welche Frequenz war am besten und warum), was das für dich heißt, und ein konkreter Vorschlag fürs nächste Mal. Keine Auflistung aller Werte mehr, die stehen in Tabelle und Diagrammen.
 - Ältere Auswertungen zeigen den Hinweis „Neu auswerten“.
+- Lessons Learned unter jedem Training zeigen nur noch Fazit und einen Tipp, Details zum Aufklappen.
 
 ## 3.3.1
 

@@ -2972,3 +2972,5 @@ td.sa-worst, span.sa-worst { color: var(--c-warn-text); font-weight: 650; }
 .sa-details > summary::-webkit-details-marker { display: none; }
 .sa-details > summary::before { content: "▸"; display: inline-block; margin-right: 6px; transition: transform 0.15s ease; }
 .sa-details[open] > summary::before { transform: rotate(90deg); }
+.ll-fazit { margin: 0; font-size: 14px; font-weight: 600; line-height: 1.45; }
+.ll-tipp { margin: 4px 0 0; font-size: 13px; line-height: 1.45; }
