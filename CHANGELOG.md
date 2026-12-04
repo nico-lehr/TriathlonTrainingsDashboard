@@ -6,6 +6,17 @@ im Dashboard unter „Was ist neu?“. Neueste Version oben.
 
 ## 3.3.0
 
+**Neu: Der Coach lernt aus jedem Training (Lessons Learned)**
+- Nach jedem Training hält die App fest, was es gezeigt hat – für alle Sportarten. Zuerst die harten Fakten ohne KI: War es so geplant? Schneller oder langsamer als ähnliche Einheiten, bei welchem Puls? Puls-Drift, Split, Kadenz, Leistung, gefühlte Anstrengung, deine Notiz.
+- Neue Trainings werden automatisch ausgewertet (höchstens 3 am Tag und nur, wenn du die App benutzt, damit keine unnötigen Kosten entstehen). Die Auswertung klappt jetzt auch, wenn es noch keine ähnlichen früheren Einheiten gibt.
+- Daraus entsteht ein **Erkenntnis-Buch**: Aussagen über dich wie „Bei über 22 °C steigt dein Puls beim Laufen um etwa 8 Schläge“ – jede mit Belegen aus echten Trainings.
+- Jedes neue Training prüft die passenden Erkenntnisse: **bestätigt** sie, **widerspricht** ihnen oder **passt sie an** (genauere Fassung). Wie sicher eine Erkenntnis ist, rechnet die App selbst aus den Belegen – neue zählen mehr als alte, ein Widerspruch zählt stärker als eine Bestätigung.
+- So bekommt jede Erkenntnis einen Status: **Vermutung** (erst wenige Belege), **gesichert**, **wackelt** (zuletzt widersprochen), **verworfen** oder **veraltet**. Jede Änderung steht mit Datum im Verlauf.
+- Vermutungen haben eine Idee, wie man sie prüft. Diese offenen Fragen bekommt der Trainingsplan: Er darf gezielt eine Einheit als kleinen Test einbauen.
+- Der Coach nutzt das Buch im Chat, im Trainingsplan, bei der Vorschau einer geplanten Einheit und bei jeder neuen Auswertung. Erzählst du ihm im Chat etwas über dich („das stimmt bei mir nicht“), trägt er das ebenfalls ein.
+- Neue Karte im Coach-Bereich: **„Was der Coach gelernt hat“** – mit Filter nach Sportart, Belegen und Verlauf je Erkenntnis, den Knöpfen „Stimmt“ / „Stimmt nicht“, offenen Fragen, den letzten Trainings und „Als Datei herunterladen“. Auf der Coach-Seite zeigt eine kleine Karte die wichtigsten Punkte.
+- In jedem Training steht unter der KI-Auswertung der Abschnitt „Lessons Learned“.
+
 **Neu: Der Coach wertet Zugfrequenz-Trainings und jedes Schwimm-Intervall aus**
 - Bisher kannte der KI-Coach beim Schwimmen nur Durchschnittswerte der ganzen Einheit. Bei einem Zugfrequenz-Training (z. B. 4×100 m mit 26, 30, 34 und 38 Zügen pro Minute) sagt ein Durchschnitt aber nichts – darum ist der Coach darauf gar nicht eingegangen.
 - Jetzt teilt die App jede Beckeneinheit in ihre Intervalle (über die Runden der Uhr, sonst über Wechsel der Zugfrequenz). Für jedes Intervall: Tempo pro 100 m, Zugfrequenz, Züge pro 25 m, SWOLF, Strecke pro Zug, Puls, Pause und ob Tempo oder Züge zur letzten Bahn hin nachlassen.

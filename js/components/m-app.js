@@ -605,6 +605,7 @@ function mRenderCoach() {
     + `<section class="m-card"><div class="m-head"><h2>Empfehlung</h2><button type="button" class="m-link" data-m-act="outlook">${typeof outlook !== "undefined" && outlook.loading ? "…" : "Neu"}</button></div>${say}</section>`,
     (typeof mChatCardHtml === "function" ? mChatCardHtml() : "") + noteCard + mRaceListCard(),
     `<section class="m-card"><div class="m-head"><h2>Nächste Einheiten</h2><button type="button" class="m-link" data-m-classic="coach" data-m-scroll="trainingplan">Plan bearbeiten</button></div>${mPlanCheckStatus()}<div class="m-cdays">${nextHtml}</div></section>`
+    + (typeof mLessonsCardHtml === "function" ? mLessonsCardHtml() : "")
     + `<button type="button" class="m-more" data-m-classic="coach">Ganzer Coach-Bereich</button>`);
 }
 

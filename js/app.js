@@ -27,6 +27,7 @@ function renderAll() {
   renderNutrition(); // nutzt Trainingsplan/Ziel-Daten, nicht den Zeitraum-Filter oben
   renderAchievements(); // nutzt immer die volle Historie
   renderAnalysis(); // Analyse-Tab, nutzt immer die volle Historie
+  if (typeof scheduleLessonsRefresh === "function") scheduleLessonsRefresh(); // Lessons Learned: neue Trainings erfassen + auswerten
   showAchievementToast(checkAndUnlockAchievements());
   if (typeof shareNewAchievements === "function") shareNewAchievements(); // neue Abzeichen in die Gruppe (nur wer mitmacht)
   checkAndShowBirthdayMessage();
@@ -65,6 +66,7 @@ function checkAutoReplan() {
   await loadEquipmentItems(); // nach der Ablage: übernimmt ggf. die alte Equipment-Liste daraus
   loadWorkoutNotes();
   loadWorkoutAnalysisCache();
+  if (typeof loadLessons === "function") loadLessons(); // Lessons Learned / Erkenntnis-Buch (js/data/lessons-learned.js)
   // Garmin-Waagedaten ins Gewichts-Log uebernehmen, bevor irgendetwas
   // gerendert wird - sonst zeigt die erste Darstellung noch das alte Gewicht.
   // Ergaenzt nur fehlende Tage, ueberschreibt keine manuellen Eintraege.
@@ -99,6 +101,7 @@ function checkAutoReplan() {
   if (typeof loadCoachChats === "function") loadCoachChats();
   initWeatherSettings();
   initAnalysis();
+  if (typeof initLessonsCard === "function") initLessonsCard();
   renderAll();
   initMApp();
   if (typeof initGroupUi === "function" && groupFeatureEnabled()) { initGroupUi(); initGroup(); }

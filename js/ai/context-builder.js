@@ -397,6 +397,12 @@ function buildPlanContext(goal, windowDates) {
     if (testLine) lines.push(testLine);
   }
 
+  // Lessons Learned (js/data/lessons-learned.js): gesicherte Erkenntnisse und
+  // offene Fragen, die eine Einheit im Plan gezielt prüfen darf.
+  if (typeof lessonsContextLines === "function") {
+    try { lines.push(...lessonsContextLines({ forPlan: true })); } catch (e) { /* optional */ }
+  }
+
   const dowFull = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
   const windowBits = windowDates.map(d => `${d} (${dowFull[new Date(d + "T00:00:00").getDay()]})`);
   lines.push(`Zu planendes Zeitfenster (genau diese ${windowDates.length} Tage, keine anderen Daten verwenden): ${windowBits.join(", ")}`);
@@ -760,6 +766,14 @@ function buildLessonsContext(pw, comparable) {
   if (priorAnalyses.length) {
     lines.push("Auszuege aus frueheren KI-Auswertungen aehnlicher Einheiten (bereits vorhanden, nicht neu erfinden):");
     priorAnalyses.forEach((a, i) => lines.push(`(${i + 1}) ${a}`));
+  }
+  if (typeof lessonsForComparable === "function") {
+    const ll = lessonsForComparable(comparable);
+    if (ll.length) lines.push(`Gespeicherte Lessons Learned dieser ähnlichen Einheiten:\n${ll.join("\n")}`);
+  }
+  if (typeof lessonsContextLines === "function") {
+    const book = lessonsContextLines({ forPlan: true, sport: typeof lessonsSportOf === "function" ? lessonsSportOf(pw) : null });
+    if (book.length) lines.push(...book);
   }
 
   lines.push(...workoutFeedbackContextLines(comparable));

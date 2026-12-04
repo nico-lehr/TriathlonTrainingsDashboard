@@ -621,6 +621,7 @@ function buildWorkoutAnalysisHtml(w) {
       ${state.error ? `<p class="goal-error">${escapeHtml(state.error)}</p>` : ""}
       ${state.analysis && !state.loading && !(state.ctx >= (typeof WORKOUT_ANALYSIS_CTX !== "undefined" ? WORKOUT_ANALYSIS_CTX : 0)) ? `<p class="wd-analysis-old">Diese Auswertung stammt von vor einem Update und kennt noch nicht alles, was der Coach heute sieht (z. B. die Einordnung deiner Messwerte). Tippe auf „Neu auswerten“ für eine genauere Rückmeldung.</p>` : ""}
       ${state.analysis ? `<div class="goal-recommendation">${formatRecommendation(state.analysis)}</div>` : ""}
+      ${typeof buildWorkoutLessonsHtml === "function" ? buildWorkoutLessonsHtml(w) : ""}
     </div>`;
 }
 
