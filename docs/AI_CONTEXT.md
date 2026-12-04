@@ -107,7 +107,7 @@ auch die im selben Detail-Modal ohnehin berechnete Trainingsbelastung
 KI-Kontext statt nur visuell in der Kachel/im Chart. Seit 3.0 auch die auf
 der Uhr eingetragene gefühlte Anstrengung (RPE), das Gefühl, die Temperatur
 und die Runden/Intervalle (`ctxLapsLine`, höchstens 16).
-Bei Beckeneinheiten mit Bahn-Daten ersetzen seit 3.2.4 die Schwimm-Intervalle
+Bei Beckeneinheiten mit Bahn-Daten ersetzen seit 3.3.0 die Schwimm-Intervalle
 (`swimIntervalContextLines`, `js/analytics/swim-intervals.js`) die Rundenzeile:
 je Intervall Pace, Zugfrequenz, Züge/25 m, SWOLF, m/Zug, Puls, Pause und
 Nachlassen, SWOLF-Spanne und Vergleich mit der Vergleichsgruppe. Ist es ein

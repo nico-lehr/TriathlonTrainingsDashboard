@@ -4,7 +4,7 @@ Jede Version hat hier einen Abschnitt `## <Versionsnummer>` (genau wie in der
 Datei `VERSION`). Der Text darunter erscheint auf GitHub als Release-Text und
 im Dashboard unter „Was ist neu?“. Neueste Version oben.
 
-## 3.2.4
+## 3.3.0
 
 **Neu: Der Coach wertet Zugfrequenz-Trainings und jedes Schwimm-Intervall aus**
 - Bisher kannte der KI-Coach beim Schwimmen nur Durchschnittswerte der ganzen Einheit. Bei einem Zugfrequenz-Training (z. B. 4×100 m mit 26, 30, 34 und 38 Zügen pro Minute) sagt ein Durchschnitt aber nichts – darum ist der Coach darauf gar nicht eingegangen.
