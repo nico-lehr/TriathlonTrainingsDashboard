@@ -163,7 +163,7 @@ Diese Einheit ist ein ZUGFREQUENZ-TECHNIKTRAINING - darum geht es in deiner Ausw
 a) Zusammenfassen, welche Frequenzen geschwommen wurden und was dabei passiert ist: je Frequenz-Stufe Tempo pro 100 m, Züge pro 25 m, SWOLF und Zuglänge (m/Zug) nennen - die Zahlen genau so aus dem Kontext übernehmen, nichts selbst nachrechnen oder erfinden.
 b) Den Zusammenhang in einfachen Worten erklären: Was bringt eine höhere Frequenz an Tempo, was kostet sie an Zuglänge, Zügen pro Bahn und Puls? Wo kippt es (SWOLF steigt, Tempo steigt nicht mehr)?
 c) Die berechnete effizienteste Frequenz und den Zielbereich nennen und sagen, was der Athlet im Vergleich zu seiner gewohnten Frequenz ändern sollte (höher, niedriger, so lassen).
-d) Auffälligkeiten innerhalb der Intervalle einordnen (Tempo oder Züge in der letzten Bahn deutlich schlechter = Technik bricht bei Müdigkeit ein; Puls).
+d) Auffälligkeiten innerhalb der Intervalle einordnen (Tempo oder Züge in der letzten Bahn deutlich schlechter = Technik bricht bei Müdigkeit ein; schwankende Frequenz oder Bahnzeiten = Rhythmus noch nicht stabil; Puls und Meter pro Herzschlag = was kostet welche Frequenz). Falls „Soll-Ist Zugfrequenz“ angegeben ist: sagen, wie gut die Vorgaben getroffen wurden.
 e) 2-3 konkrete Sätze für die nächsten Einheiten mit Zahlen vorschlagen (z. B. „6×100 m im Zielbereich, Züge pro Bahn zählen“, Tempo-Trainer/Beep auf eine Frequenz, ggf. eine passende Technikübung), Bezug auf Triathlon/Freiwasser (im Neo und bei Wellen hilft meist eine etwas höhere Frequenz).
 Der Vergleich mit früheren Einheiten ist hier zweitrangig.
 `;

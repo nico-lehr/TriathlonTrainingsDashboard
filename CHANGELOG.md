@@ -9,6 +9,8 @@ im Dashboard unter „Was ist neu?“. Neueste Version oben.
 **Neu: Der Coach wertet Zugfrequenz-Trainings und jedes Schwimm-Intervall aus**
 - Bisher kannte der KI-Coach beim Schwimmen nur Durchschnittswerte der ganzen Einheit. Bei einem Zugfrequenz-Training (z. B. 4×100 m mit 26, 30, 34 und 38 Zügen pro Minute) sagt ein Durchschnitt aber nichts – darum ist der Coach darauf gar nicht eingegangen.
 - Jetzt teilt die App jede Beckeneinheit in ihre Intervalle (über die Runden der Uhr, sonst über Wechsel der Zugfrequenz). Für jedes Intervall: Tempo pro 100 m, Zugfrequenz, Züge pro 25 m, SWOLF, Strecke pro Zug, Puls, Pause und ob Tempo oder Züge zur letzten Bahn hin nachlassen.
+- Dazu: wie gleichmäßig du die Frequenz und die Bahnzeiten im Intervall gehalten hast, und wie viele Meter du pro Herzschlag schwimmst (was kostet welche Frequenz deinen Kreislauf).
+- Stehen im geplanten Training, im Namen oder in deiner Notiz Soll-Frequenzen (z. B. „26, 30, 34 Züge/min“ oder „32 spm“), vergleicht die App Soll und Ist je Intervall.
 - Der SWOLF wird je Intervall verglichen (bestes und schlechtestes Intervall) und mit früheren ähnlichen Einheiten.
 - Ein Zugfrequenz-Training erkennt die App am Namen, an deiner Notiz oder am geplanten Training („Zugfrequenz“, „Tempo Trainer“, „SPM“ …) oder daran, dass die Frequenz bewusst stark verändert wurde.
 - Daraus rechnet sie: was dir 1 Zug pro Minute mehr an Tempo bringt und an Zuglänge kostet, die effizienteste Frequenz (niedrigster SWOLF), ab welcher Frequenz du nicht mehr schneller wirst, einen Zielbereich und wie das zu deiner gewohnten Frequenz passt.

@@ -138,6 +138,9 @@ function swimIntervals(w) {
       si: dps != null ? Math.round(speed * dps * 100) / 100 : null,
       hr: g.hr != null ? Math.round(g.hr) : null, maxHr: g.maxHr != null ? Math.round(g.maxHr) : null,
       rest_s: g.rest_s != null ? Math.round(g.rest_s) : null,
+      rateRange: (() => { const r = ls.map(l => Number(l.stroke_rate)).filter(v => v > 0); return r.length >= 2 ? Math.round((Math.max(...r) - Math.min(...r)) * 10) / 10 : null; })(),
+      paceCv: ls.length >= 3 ? Math.round(Math.sqrt(siMean(ls.map(l => (Number(l.duration_s) - time / ls.length) ** 2))) / (time / ls.length) * 1000) / 10 : null,
+      mPerBeat: g.hr ? Math.round(speed * 60 / g.hr * 100) / 100 : null,
       fade_s: ls.length >= 3 ? Math.round((Number(ls[ls.length - 1].duration_s) - Number(ls[0].duration_s)) * 10) / 10 : null,
       splDrift: stroked.length >= 3 ? Number(stroked[stroked.length - 1].strokes) - Number(stroked[0].strokes) : null,
       kind,
@@ -146,17 +149,34 @@ function swimIntervals(w) {
   return { pool, by, intervals };
 }
 
-// Text, an dem man ein Zugfrequenz-Training erkennt: Name, eigene Notiz,
-// geplante Einheit am selben Tag.
-function swimRateKeywordSource(w) {
+// Soll-Frequenzen aus einem Text, z. B. „4×100 m mit 26, 30, 34, 38 Zügen/min“
+// oder „Tempo Trainer 32 spm“ -> [26, 30, 34, 38]. Nur Zahlen 15-70 direkt
+// vor einer Frequenz-Einheit.
+function swimTargetRates(text) {
+  const out = [];
+  const re = /((?:\d{2}(?:[.,]\d)?\s*(?:,|;|und|–|-|\/|bis|→|->)\s*)*\d{2}(?:[.,]\d)?)\s*(?:spm|z(?:ü|ue)ge?n?\s*(?:\/|pro|je)\s*min(?:ute)?|z\/min|\/min)/gi;
+  let m;
+  while ((m = re.exec(String(text || "")))) {
+    (m[1].match(/\d{2}(?:[.,]\d)?/g) || []).map(x => Number(x.replace(",", "."))).filter(x => x >= 15 && x <= 70).forEach(x => out.push(x));
+  }
+  return out;
+}
+
+function swimPlannedTexts(w) {
   const day = w._date ? (typeof localDateStr === "function" ? localDateStr(w._date) : new Date(w._date).toISOString().slice(0, 10)) : String(w.date || "").slice(0, 10);
   const texts = [w.title, w.name];
   const note = typeof getWorkoutNote === "function" ? getWorkoutNote(w.file) : null;
   if (note && note.note) texts.push(note.note);
   (typeof plannedWorkouts !== "undefined" && Array.isArray(plannedWorkouts) ? plannedWorkouts : [])
     .filter(p => p && p.date === day && (p.sport === w.sport || p.sport === "Schwimmen"))
-    .forEach(p => texts.push(p.title, p.description));
-  const hit = texts.filter(Boolean).map(String).find(t => SWIM_RATE_KEYWORDS.test(t));
+    .forEach(p => { texts.push(p.title, p.description); (Array.isArray(p.steps) ? p.steps : []).forEach(st => texts.push(st && st.note)); });
+  return texts.filter(Boolean).map(String);
+}
+
+// Text, an dem man ein Zugfrequenz-Training erkennt: Name, eigene Notiz,
+// geplante Einheit am selben Tag.
+function swimRateKeywordSource(w) {
+  const hit = swimPlannedTexts(w).find(t => SWIM_RATE_KEYWORDS.test(t));
   return hit ? hit.replace(/\s+/g, " ").slice(0, 80) : null;
 }
 
@@ -206,12 +226,16 @@ function swimRateAnalysis(w, opts = {}) {
       dps: Math.round(siMean(it.map(i => i.dps)) * 100) / 100,
       si: Math.round(siMean(it.map(i => i.si)) * 100) / 100,
       hr: siMean(it.map(i => i.hr)) != null ? Math.round(siMean(it.map(i => i.hr))) : null,
+      mPerBeat: siMean(it.map(i => i.mPerBeat)) != null ? Math.round(siMean(it.map(i => i.mPerBeat)) * 100) / 100 : null,
+      rateRange: siMean(it.map(i => i.rateRange)) != null ? Math.round(siMean(it.map(i => i.rateRange)) * 10) / 10 : null,
     };
   });
   // Effizienteste Stufe = niedrigster SWOLF; schnellste = niedrigste Pace
   out.best = out.steps.reduce((a, s) => (s.swolf < a.swolf ? s : a), out.steps[0]);
   out.fastest = out.steps.reduce((a, s) => (s.sec100 < a.sec100 ? s : a), out.steps[0]);
   out.siBest = out.steps.reduce((a, s) => (s.si > a.si ? s : a), out.steps[0]);
+  const beat = out.steps.filter(s => s.mPerBeat);
+  out.beatBest = beat.length >= 2 ? beat.reduce((a, s) => (s.mPerBeat > a.mPerBeat ? s : a), beat[0]) : null;
   // Ab welcher Frequenz bringt mehr Frequenz kein Tempo mehr?
   out.flatAbove = null;
   for (let k = 1; k < out.steps.length; k++) {
@@ -225,6 +249,18 @@ function swimRateAnalysis(w, opts = {}) {
   const lo = Math.min(out.best.rate, hiCand), hi = Math.max(out.best.rate, hiCand);
   out.range = [lo, hi === lo ? lo + 2 : hi];
 
+  // Soll-Ist: Frequenzen laut Plan/Name/Notiz
+  const targets = opts.targets !== undefined ? opts.targets : swimPlannedTexts(w).flatMap(swimTargetRates);
+  const uniq = [...new Set(targets)];
+  if (uniq.length) {
+    const seq = targets.length === swim.length ? targets : null; // Reihenfolge passt 1:1
+    out.targets = uniq;
+    out.targetCheck = swim.map((i, k) => {
+      const t = seq ? seq[k] : uniq.reduce((a, x) => (Math.abs(x - i.rate) < Math.abs(a - i.rate) ? x : a), uniq[0]);
+      return { n: i.n, target: t, rate: i.rate, diff: Math.round((i.rate - t) * 10) / 10 };
+    });
+    out.targetMeanAbs = Math.round(siMean(out.targetCheck.map(c => Math.abs(c.diff))) * 10) / 10;
+  }
   // Zum Vergleich: die gewohnte Frequenz aus den normalen Beckeneinheiten
   if (opts.usualRate !== undefined) out.usualRate = opts.usualRate;
   else if (typeof swimTechniqueAnalysis === "function" && typeof DATA !== "undefined") {
@@ -241,6 +277,9 @@ function swimIntervalText(i) {
   if (i.swolf != null) bits.push(`SWOLF ${siNum(i.swolf)}`);
   if (i.dps) bits.push(`${siNum(i.dps, 2)} m/Zug`);
   if (i.hr) bits.push(`HF ${i.hr}${i.maxHr ? `/${i.maxHr}` : ""}`);
+  if (i.mPerBeat) bits.push(`${siNum(i.mPerBeat, 2)} m/Herzschlag`);
+  if (i.rateRange != null && i.rateRange >= 3) bits.push(`Frequenz schwankte um ${siNum(i.rateRange, 0)}/min`);
+  if (i.paceCv != null && i.paceCv >= 5) bits.push(`Bahnzeiten ungleichmäßig (±${siNum(i.paceCv, 0)} %)`);
   if (i.fade_s != null && Math.abs(i.fade_s) >= 2) bits.push(`letzte Bahn ${i.fade_s > 0 ? "+" : ""}${siNum(i.fade_s)} s ggü. erster`);
   if (i.splDrift != null && Math.abs(i.splDrift) >= 2) bits.push(`${i.splDrift > 0 ? "+" : ""}${i.splDrift} Züge letzte ggü. erster Bahn`);
   if (i.rest_s) bits.push(`danach ${i.rest_s} s Pause`);
@@ -285,8 +324,13 @@ function swimIntervalContextLines(w, comparable = [], analysis) {
   if (a.flatAbove != null) res.push(`über ${a.flatAbove}/min kaum noch schneller (weniger als ${siNum(SWIM_RATE_STEP_FLAT)} s/100 m je +1 Zug/min), nur mehr Züge`);
   else if (a.fastest.rate === a.steps[a.steps.length - 1].rate) res.push("bis zur höchsten getesteten Frequenz noch schneller geworden – die Grenze liegt evtl. höher");
   res.push(`Zielbereich daraus: ${a.range[0]}–${a.range[1]} Züge/min`);
+  if (a.beatBest && a.beatBest.rate !== a.best.rate) res.push(`meiste Meter pro Herzschlag (sparsamste Stufe für den Kreislauf): ${a.beatBest.rate}/min`);
   if (a.usualRate != null) res.push(`gewohnte Frequenz sonst (90 Tage): ${siNum(a.usualRate, 0)}/min (${a.usualRate < a.range[0] ? "darunter" : a.usualRate > a.range[1] ? "darüber" : "im Zielbereich"})`);
   lines.push(`Ergebnis (berechnet): ${res.join("; ")}.`);
+  if (a.targetCheck) {
+    const off = a.targetCheck.filter(c => Math.abs(c.diff) >= 2);
+    lines.push(`Soll-Ist Zugfrequenz (Soll aus Plan/Name/Notiz: ${a.targets.join(", ")}/min): ${a.targetCheck.map(c => `I${c.n} Soll ${siNum(c.target, 0)} Ist ${siNum(c.rate, 1)}`).join(" | ")}; Ø Abweichung ${siNum(a.targetMeanAbs)}/min${off.length ? ` – deutlich daneben (≥ 2/min): ${off.map(c => `I${c.n} ${c.diff > 0 ? "zu hoch" : "zu niedrig"}`).join(", ")}` : " – Vorgaben gut getroffen"}.`);
+  }
   const order = a.swim.map(i => i.rate);
   const rising = order.every((r, k) => k === 0 || r >= order[k - 1] - 1);
   if (rising && a.swim.length >= 3) lines.push("Hinweis: Die Frequenz stieg im Lauf der Einheit an – spätere (schnellere) Stufen kamen mit mehr Ermüdung, das kann das Tempo dort etwas drücken.");

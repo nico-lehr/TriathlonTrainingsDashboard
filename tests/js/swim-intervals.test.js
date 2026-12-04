@@ -142,3 +142,19 @@ test("Workout-Auswertung: Kontext enthält Intervalle und Zugfrequenz-Auswertung
   assert.match(text, /Vergleichsgruppe: keine ähnlichen früheren Einheiten/);
   assert.doesNotMatch(text, /Runden\/Intervalle \(/);
 });
+
+test("Mehr Tiefe: Soll-Frequenzen aus dem Plan, Gleichmäßigkeit, Meter pro Herzschlag", () => {
+  assert.deepStrictEqual(run(`swimTargetRates("4×100 m mit 26, 30, 34 und 38 Zügen/min")`), [26, 30, 34, 38]);
+  assert.deepStrictEqual(run(`swimTargetRates("Tempo Trainer auf 32 spm, dann 36 Z/min")`), [32, 36]);
+  assert.deepStrictEqual(run(`swimTargetRates("400 m locker, 4x50 m")`), []);
+  app.plannedWorkouts = [{ date: "2026-12-03", sport: "Schwimmen", title: "Technik", description: "4×100 m Zugfrequenz 26, 30, 34, 36 Züge/min" }];
+  app.__w = rateSession({ title: "Schwimmen" });
+  const a = run("swimRateAnalysis(__w, { usualRate: null })");
+  assert.deepStrictEqual(a.targets, [26, 30, 34, 36]);
+  assert.deepStrictEqual(a.targetCheck.map(c => c.diff), [0, 0, 0, 2]);
+  assert.ok(a.steps[0].mPerBeat > 0);
+  const text = runRaw("swimIntervalContextLines(__w, [], swimRateAnalysis(__w, { usualRate: null }))").join("\n");
+  assert.match(text, /Soll-Ist Zugfrequenz .*I4 Soll 36 Ist 38.*I4 zu hoch/);
+  assert.match(text, /m\/Herzschlag/);
+  app.plannedWorkouts = [];
+});
