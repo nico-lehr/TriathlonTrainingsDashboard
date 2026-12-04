@@ -41,15 +41,23 @@ function buildWorkoutLessonsHtml(w) {
     return l ? `<li><b>${lEsc(L_UPDATE_TEXT[u.urteil] || u.urteil)}:</b> ${lEsc(l.aussage)} ${lessonBadge(learningState(l).status)}</li>` : "";
   }).join("");
   if (!facts.length && !ai) return "";
+  // Kurz zuerst: ein Satz Fazit und ein Tipp. Alles andere eingeklappt.
+  const fazit = ai && ai.erkenntnisse && ai.erkenntnisse[0];
+  const tipp = ai && ai.naechstes_mal && ai.naechstes_mal[0];
+  const detailCount = facts.length + (ai ? (ai.erkenntnisse || []).length - (fazit ? 1 : 0) + (ai.naechstes_mal || []).length - (tipp ? 1 : 0) + (ai.test_idee ? 1 : 0) : 0) + (s.updates || []).length;
   return `
     <div class="ll-workout">
-      <h4>Lessons Learned <span class="wd-analysis-hint">wird gespeichert – der Coach greift bei Chat, Plan und nächsten Auswertungen darauf zu</span></h4>
-      ${ai && ai.erkenntnisse && ai.erkenntnisse.length ? `<p class="ll-sub">Was diese Einheit zeigt</p><ul class="ll-list">${ai.erkenntnisse.map(t => `<li>${lEsc(t)}</li>`).join("")}</ul>` : ""}
-      ${ai && ai.naechstes_mal && ai.naechstes_mal.length ? `<p class="ll-sub">Nächstes Mal</p><ul class="ll-list">${ai.naechstes_mal.map(t => `<li>${lEsc(t)}</li>`).join("")}</ul>` : ""}
-      ${ai && ai.test_idee ? `<p class="ll-sub">Test-Idee</p><ul class="ll-list"><li>${lEsc(ai.test_idee)}</li></ul>` : ""}
-      ${updates ? `<p class="ll-sub">Erkenntnis-Buch aktualisiert</p><ul class="ll-list">${updates}</ul>` : ""}
-      ${facts.length ? `<details class="ll-facts"${ai ? "" : " open"}><summary>Fakten aus den Daten (${facts.length})</summary><ul class="ll-list">${facts.map(t => `<li>${lEsc(t)}</li>`).join("")}</ul></details>` : ""}
-      ${!ai ? `<p class="ll-hint">Mit der KI-Auswertung oben kommen Erkenntnisse dazu, und das Erkenntnis-Buch wird aktualisiert.</p>` : ""}
+      <h4>Lessons Learned</h4>
+      ${fazit ? `<p class="ll-fazit">${lEsc(fazit)}</p>` : ""}
+      ${tipp ? `<p class="ll-tipp"><b>Nächstes Mal:</b> ${lEsc(tipp)}</p>` : ""}
+      ${!ai ? `<p class="ll-hint">Das Fazit kommt mit der KI-Auswertung oben.</p>` : ""}
+      ${detailCount ? `<details class="ll-facts"><summary>Details (${detailCount})</summary>
+        ${ai && ai.erkenntnisse && ai.erkenntnisse.length > 1 ? `<p class="ll-sub">Was diese Einheit noch zeigt</p><ul class="ll-list">${ai.erkenntnisse.slice(1).map(t => `<li>${lEsc(t)}</li>`).join("")}</ul>` : ""}
+        ${ai && ai.naechstes_mal && ai.naechstes_mal.length > 1 ? `<p class="ll-sub">Außerdem</p><ul class="ll-list">${ai.naechstes_mal.slice(1).map(t => `<li>${lEsc(t)}</li>`).join("")}</ul>` : ""}
+        ${ai && ai.test_idee ? `<p class="ll-sub">Test-Idee</p><ul class="ll-list"><li>${lEsc(ai.test_idee)}</li></ul>` : ""}
+        ${updates ? `<p class="ll-sub">Erkenntnis-Buch aktualisiert</p><ul class="ll-list">${updates}</ul>` : ""}
+        ${facts.length ? `<p class="ll-sub">Fakten aus den Daten</p><ul class="ll-list">${facts.map(t => `<li>${lEsc(t)}</li>`).join("")}</ul>` : ""}
+      </details>` : ""}
     </div>`;
 }
 

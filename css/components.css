@@ -2968,3 +2968,5 @@ body.m-graphit .mi-cmp-worse .mi-cmp-dir, body.m-graphit .mi-t-warn { color: #ff
 .sa-sorted { color: var(--text-primary) !important; }
 td.sa-best, span.sa-best { color: var(--c-good-text); font-weight: 650; }
 td.sa-worst, span.sa-worst { color: var(--c-warn-text); font-weight: 650; }
+.ll-fazit { margin: 0; font-size: 14px; font-weight: 600; line-height: 1.45; }
+.ll-tipp { margin: 4px 0 0; font-size: 13px; line-height: 1.45; }
