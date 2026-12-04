@@ -97,7 +97,8 @@ test("Kontextzeilen: Intervalle mit SWOLF, Stufen, Ergebnis und Vergleich", () =
   assert.match(text, /Ø SWOLF früher 45,5 \(diese Einheit 43, besser/);
   assert.match(text, /ZUGFREQUENZ-TECHNIKTRAINING erkannt/);
   assert.match(text, /effizienteste Frequenz \(niedrigster SWOLF 42\): 30\/min/);
-  assert.match(text, /über 34\/min kaum noch schneller/);
+  assert.match(text, /ab 34\/min schon fast so schnell wie maximal/);
+  assert.match(text, /Direkte Vergleiche zwischen Intervallen/);
   assert.match(text, /Zielbereich daraus: 30–34 Züge\/min/);
   assert.match(text, /Frequenz stieg im Lauf der Einheit an/);
 });
@@ -157,4 +158,27 @@ test("Mehr Tiefe: Soll-Frequenzen aus dem Plan, Gleichmäßigkeit, Meter pro Her
   assert.match(text, /Soll-Ist Zugfrequenz .*I4 Soll 36 Ist 38.*I4 zu hoch/);
   assert.match(text, /m\/Herzschlag/);
   app.plannedWorkouts = [];
+});
+
+test("Echte Uhr-Datei (nachgebaut): Einschwimmen raus, Technikbahnen ohne SWOLF, direkter Vergleich", () => {
+  const { sampleSwimFit } = require("./fit-builder");
+  const ctx = vm.createContext({ console, Math, Date, JSON, DataView, ArrayBuffer, Uint8Array, BigInt, String, Number, Object, Array, Set, Map, Error, DATA: [], plannedWorkouts: [], sportGroup: s => s });
+  ["js/data/fit-parser.js", "js/analytics/swim-intervals.js"].forEach(f => vm.runInContext(fs.readFileSync(path.join(ROOT, f), "utf8"), ctx, { filename: f }));
+  const b = sampleSwimFit();
+  ctx.__buf = b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
+  vm.runInContext("__w = buildWorkoutFromParsed('s.fit', parseFitArrayBuffer(__buf)); __w._date = new Date(__w.date)", ctx);
+  const a = JSON.parse(JSON.stringify(vm.runInContext("swimRateAnalysis(__w, { usualRate: 18 })", ctx)));
+  assert.strictEqual(a.by, "laps");
+  assert.deepStrictEqual(a.intervals.map(i => i.kind), ["Kraul", "Beine/Übung", "Kraul", "Kraul", "Kraul", "Kraul"]);
+  assert.strictEqual(a.intervals[0].role, "Einschwimmen");
+  assert.strictEqual(a.intervals[1].swolf, null);
+  assert.strictEqual(a.intervals[2].restMaxHr, 146);           // Puls-Spitze erst in der Pause
+  assert.ok(a.isRateSession);
+  assert.deepStrictEqual(a.steps.map(s => s.rate), [16, 19, 22, 25]);
+  assert.strictEqual(a.best.rate, 19);
+  assert.strictEqual(a.sweetSpot.rate, 22);
+  assert.deepStrictEqual(a.range, [19, 22]);
+  const text = vm.runInContext("swimIntervalContextLines(__w, [], swimRateAnalysis(__w, { usualRate: 18 }))", ctx).join("\n");
+  assert.match(text, /I5 \(22\/min\) und I6 \(25\/min\) fast gleich schnell .*Ø Puls 152 gegen 166.*→ I5 \(22\/min\) war bei gleichem Tempo sparsamer/);
+  assert.match(text, /I1 4×25 m \(Einschwimmen\)/);
 });

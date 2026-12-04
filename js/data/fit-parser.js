@@ -78,6 +78,7 @@ const FIELD_MAP = {
     7:   { name: "total_elapsed_time", scale: 1000 },
     8:   { name: "total_timer_time", scale: 1000 },
     9:   { name: "total_distance", scale: 100 },
+    10:  { name: "total_cycles" }, // beim Schwimmen: Züge
     13:  { name: "avg_speed", scale: 1000 },
     15:  { name: "avg_heart_rate" },
     16:  { name: "max_heart_rate" },
@@ -90,6 +91,7 @@ const FIELD_MAP = {
     50:  { name: "avg_temperature" },
     71:  { name: "wkt_step_index" },
     80:  { name: "avg_fractional_cadence", scale: 128 },
+    40:  { name: "num_active_lengths" },
     110: { name: "enhanced_avg_speed", scale: 1000 },
   },
   20: { // record
@@ -122,6 +124,7 @@ const FIELD_MAP = {
   // verify_parser.py gegen die Python/fitdecode-Referenz gegenchecken.
   101: { // length
     253: { name: "timestamp", ts: true },
+    2:   { name: "start_time", ts: true },
     3:   { name: "total_elapsed_time", scale: 1000 },
     4:   { name: "total_timer_time", scale: 1000 },
     5:   { name: "total_strokes" },
@@ -382,7 +385,7 @@ function parseFitArrayBuffer(buf) {
 
 
 // Stand des Parsers - muss zu PARSER_VERSION in parse_fit.py passen.
-const FIT_PARSER_VERSION = 4;
+const FIT_PARSER_VERSION = 5;
 const FIT_HR_ZONE_CALC = ["custom", "percent_max_hr", "percent_hrr", "percent_lthr"];
 const FIT_MESG_SESSION = 18;
 
@@ -432,13 +435,29 @@ function fitFeel(v) {
   return v != null && v >= 0 && v <= 100 ? v : null;
 }
 
+// Schwimmstil je Bahn (FIT swim_stroke) - wie SWIM_STROKE_MAP in parse_fit.py.
+const FIT_SWIM_STROKE_DE = { 0: "Kraul", 1: "Rücken", 2: "Brust", 3: "Schmetterling", 4: "Drill", 5: "Mixed", 6: "Lagen" };
+
+// Ø Puls einer Schwimmbahn (t0..t1 in Sekunden seit 1970) aus den records;
+// ohne Messpunkt im Fenster der nächste höchstens 5 s daneben. Muss zu
+// swim_length_hr() in parse_fit.py passen.
+function swimLengthHr(records, t0, t1) {
+  const pts = (records || []).filter(r => r.timestamp instanceof Date && r.heart_rate)
+    .map(r => [r.timestamp.getTime() / 1000, r.heart_rate]);
+  const inside = pts.filter(([t]) => t >= t0 && t <= t1).map(p => p[1]);
+  if (inside.length) return Math.round(inside.reduce((a, b) => a + b, 0) / inside.length);
+  const near = pts.filter(([t]) => t >= t0 - 5 && t <= t1 + 5).map(([t, hr]) => [Math.abs(t - (t0 + t1) / 2), hr]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  return near.length ? near[0][1] : null;
+}
+
 // Runden kompakt - gleiche Form wie get_laps() in parse_fit.py.
 function buildLaps(laps, startTime, sportRaw) {
   const out = [];
   for (const v of laps || []) {
     const dur = v.total_timer_time ?? v.total_elapsed_time ?? null;
     if (!dur || dur < 1) continue;
-    const speed = v.enhanced_avg_speed || v.avg_speed || null;
+    let speed = v.enhanced_avg_speed || v.avg_speed || null;
+    if (!speed && v.total_distance && dur) speed = v.total_distance / dur; // Schwimmrunden haben oft kein Tempo
     out.push({
       n: out.length + 1,
       start_s: v.start_time instanceof Date && startTime ? Math.round((v.start_time - startTime) / 100) / 10 : null,
@@ -456,6 +475,10 @@ function buildLaps(laps, startTime, sportRaw) {
       trigger: LAP_TRIGGER[v.lap_trigger] || null,
       step: v.wkt_step_index ?? null,
     });
+    if (sportRaw === "swimming") {
+      out[out.length - 1].strokes = v.total_cycles ?? null;
+      out[out.length - 1].lengths = v.num_active_lengths ?? null;
+    }
     if (out.length >= FIT_MAX_LAPS) break;
   }
   return out.length ? out : null;
@@ -602,9 +625,13 @@ function buildWorkoutFromParsed(fname, parsed) {
     const swolfVals = [], strokeRates = [];
     lengthsOut = active.map((l, i) => {
       const t = l.total_timer_time ?? l.total_elapsed_time ?? null;
-      const swolf = (t != null && l.total_strokes != null) ? Math.round(t + l.total_strokes) : null;
+      // Technik-/Beinbahnen ohne Züge: kein SWOLF und keine Zugfrequenz (wie
+      // Garmin), sonst verfälschen sie die Durchschnitte.
+      const swolf = (t != null && l.total_strokes > 0) ? Math.round(t + l.total_strokes) : null;
       if (swolf != null) swolfVals.push(swolf);
-      if (l.avg_swimming_cadence != null) strokeRates.push(l.avg_swimming_cadence);
+      if (l.avg_swimming_cadence > 0) strokeRates.push(l.avg_swimming_cadence);
+      const st = l.start_time instanceof Date ? l.start_time : null;
+      const sessionStart = s.start_time instanceof Date ? s.start_time : null;
       return {
         length_no: i + 1,
         duration_s: t != null ? Math.round(t * 10) / 10 : null,
@@ -612,6 +639,9 @@ function buildWorkoutFromParsed(fname, parsed) {
         stroke_rate: l.avg_swimming_cadence ?? null,
         swolf,
         speed_mps: l.avg_speed ?? null,
+        stroke_type: l.swim_stroke != null ? (FIT_SWIM_STROKE_DE[l.swim_stroke] || String(l.swim_stroke)) : null,
+        start_s: st && sessionStart ? Math.round((st - sessionStart) / 100) / 10 : null,
+        hr: st && sessionStart ? swimLengthHr(parsed.records, st.getTime() / 1000, st.getTime() / 1000 + (t || 0)) : null,
       };
     });
     if (swolfVals.length) {

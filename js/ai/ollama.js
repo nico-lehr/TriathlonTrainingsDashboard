@@ -535,7 +535,7 @@ async function replanFromCoachNote(note) {
 
 // Version des Auswertungs-Kontexts: ältere Auswertungen (ohne Zeitlinie,
 // Körperwerte, "seitdem absolviert") bekommen in der Ansicht einen Hinweis.
-const WORKOUT_ANALYSIS_CTX = 4; // 3: mit Einordnung der Messwerte (2.4.40); 4: Schwimm-Intervalle + Zugfrequenz-Training (3.3.0)
+const WORKOUT_ANALYSIS_CTX = 5; // 3: mit Einordnung der Messwerte (2.4.40); 4: Schwimm-Intervalle + Zugfrequenz-Training (3.3.0); 5: Bahn-Puls, Paar-Vergleiche, Technik-Regel (3.3.1)
 
 function workoutsBefore(w, all) {
   return w && w._date ? all.filter(o => !o._date || o._date < w._date) : all;

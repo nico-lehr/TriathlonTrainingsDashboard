@@ -8,7 +8,7 @@ const os = require("node:os");
 const path = require("node:path");
 const vm = require("node:vm");
 const { execFileSync } = require("node:child_process");
-const { sampleRunFit } = require("./fit-builder");
+const { sampleRunFit, sampleSwimFit } = require("./fit-builder");
 
 const ROOT = path.join(__dirname, "..", "..");
 const app = vm.createContext({ console, Math, Date, JSON, DataView, ArrayBuffer, Uint8Array, BigInt, String, Number, Object, Array, Set, Map, Error });
@@ -26,7 +26,7 @@ test("Uhr-Werte: gefühlte Anstrengung, Gefühl, Temperatur", () => {
   assert.strictEqual(w.feel, 75);
   assert.strictEqual(w.avg_temp_c, 21);
   assert.strictEqual(w.max_temp_c, 24);
-  assert.strictEqual(w.parser_version, 4);
+  assert.strictEqual(w.parser_version, 5);
 });
 
 test("Runden: Dauer, Puls, Tempo, Art und Auslöser", () => {
@@ -56,5 +56,32 @@ test("Python-Parser liest dieselben Werte (wenn fitdecode installiert ist)", t =
   }
   assert.deepStrictEqual(py.laps, js.laps);
   assert.deepStrictEqual(py.hr_zones, js.hr_zones);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("Schwimmen: Startzeit + Puls je Bahn, Züge und Tempo je Runde, Technikbahnen ohne SWOLF", () => {
+  const w = parseJs(sampleSwimFit());
+  assert.strictEqual(w.sub_sport, "Becken");
+  const drill = w.lengths[4];
+  assert.deepStrictEqual([drill.stroke_type, drill.strokes, drill.swolf, drill.start_s, drill.hr], ["Drill", 0, null, 140, 118]);
+  assert.deepStrictEqual([w.lengths[0].start_s, w.lengths[0].hr, w.lengths[1].hr, w.lengths[0].swolf], [0, 120, 122, 46]);
+  assert.ok(w.avg_stroke_rate > 18, "Technikbahnen (0 Züge/min) zählen nicht in den Schnitt");
+  const [warm, rest] = w.laps;
+  assert.deepStrictEqual([warm.speed, warm.strokes, warm.lengths, warm.cad], [0.833, 64, 4, 18]);
+  assert.deepStrictEqual([rest.intensity, rest.dist_m, rest.speed], ["rest", 0, null]);
+});
+
+test("Schwimmen: Python-Parser liest dieselben Bahnen und Runden (wenn fitdecode installiert ist)", t => {
+  let ok = true;
+  try { execFileSync("python3", ["-c", "import fitdecode"], { stdio: "ignore" }); } catch (e) { ok = false; }
+  if (!ok) { t.skip("python3/fitdecode fehlt"); return; }
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fit-"));
+  fs.writeFileSync(path.join(dir, "schwimmen.fit"), sampleSwimFit());
+  execFileSync("python3", [path.join(ROOT, "parse_fit.py"), dir, "-o", path.join(dir, "out.json")], { stdio: "ignore" });
+  const py = JSON.parse(fs.readFileSync(path.join(dir, "out.json"), "utf8")).workouts[0];
+  const js = parseJs(sampleSwimFit());
+  for (const k of ["avg_swolf", "best_swolf", "avg_stroke_rate", "num_active_lengths", "distance_km", "parser_version"]) assert.deepStrictEqual(py[k], js[k], k);
+  assert.deepStrictEqual(py.lengths, js.lengths);
+  assert.deepStrictEqual(py.laps, js.laps);
   fs.rmSync(dir, { recursive: true, force: true });
 });
