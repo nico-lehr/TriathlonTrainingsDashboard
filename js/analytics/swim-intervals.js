@@ -19,7 +19,6 @@
 
 const SWIM_RATE_KEYWORDS = /zugfrequenz|zug-?frequenz|zugrate|stroke ?rate|\bspm\b|tempo.?trainer|frequenz(?:training|stufen|leiter)|technik.*frequenz|frequenz.*technik/i;
 const SWIM_RATE_MIN_SPREAD = 6;   // so weit müssen die Frequenzen auseinander liegen, damit es ohne Stichwort als Frequenz-Training zählt
-const SWIM_RATE_STEP_FLAT = 0.5;  // s/100 m je +1 Zug/min: darunter bringt mehr Frequenz praktisch nichts mehr
 
 const siNum = (v, d = 1) => {
   if (v == null || !Number.isFinite(v)) return "–";
@@ -63,26 +62,37 @@ function swimPoolLength(w, lengths) {
 }
 
 // Bahnen in Intervalle teilen. Erst über die Runden der Uhr (beim
-// Bahnenschwimmen ist jedes Intervall bis zur Pause eine Runde), sonst über
-// Sprünge in der Zugfrequenz.
+// Bahnenschwimmen ist jedes Intervall bis zur Pause eine Runde): über die
+// Startzeiten der Bahnen (ab Parser-Stand 5), sonst über die Bahnenzahl je
+// Runde. Ohne passende Runden über Sprünge in der Zugfrequenz.
+// Die Pause danach gehört zum Intervall - samt Puls-Spitze darin: Unter Wasser
+// kommt der Puls verzögert an, die Spitze liegt oft erst in der Pause.
+function swimLapGroup(laps, lap, ls) {
+  const idx = laps.indexOf(lap);
+  let rest = 0, restMax = null, restHr = null;
+  for (let k = idx + 1; k < laps.length && !(Number(laps[k].dist_m) > 0); k++) {
+    rest += Number(laps[k].dur_s) || 0;
+    if (laps[k].max_hr) restMax = Math.max(restMax || 0, laps[k].max_hr);
+    if (laps[k].hr && restHr == null) restHr = laps[k].hr;
+  }
+  return { lengths: ls, hr: lap.hr ?? null, maxHr: lap.max_hr ?? null, rest_s: rest || null, restMaxHr: restMax, restHr, lapN: lap.n ?? null, lapIntensity: lap.intensity || null };
+}
 function swimSplitLengths(w, lengths, pool) {
   const laps = Array.isArray(w.laps) ? w.laps : [];
   const swimLaps = laps.filter(l => Number(l.dist_m) > 0);
+  if (swimLaps.length >= 2 && lengths.every(l => Number.isFinite(Number(l.start_s)) && l.start_s != null) && swimLaps.every(l => l.start_s != null)) {
+    const groups = swimLaps.map(lap => swimLapGroup(laps, lap, lengths.filter(l => {
+      const mid = Number(l.start_s) + Number(l.duration_s) / 2;
+      return mid >= Number(lap.start_s) && mid < Number(lap.start_s) + Number(lap.dur_s) + 0.5;
+    }))).filter(g => g.lengths.length);
+    if (groups.reduce((a, g) => a + g.lengths.length, 0) === lengths.length) return { groups, by: "laps" };
+  }
   if (swimLaps.length >= 2) {
-    const counts = swimLaps.map(l => Math.max(1, Math.round(Number(l.dist_m) / pool)));
+    const counts = swimLaps.map(l => (Number(l.lengths) > 0 ? Number(l.lengths) : Math.max(1, Math.round(Number(l.dist_m) / pool))));
     if (counts.reduce((a, b) => a + b, 0) === lengths.length) {
-      const out = [];
       let k = 0;
-      swimLaps.forEach(lap => {
-        const n = Math.max(1, Math.round(Number(lap.dist_m) / pool));
-        // Pause = direkt folgende Runde ohne Strecke
-        const idx = laps.indexOf(lap);
-        const next = laps[idx + 1];
-        const rest = next && !(Number(next.dist_m) > 0) ? Number(next.dur_s) || null : null;
-        out.push({ lengths: lengths.slice(k, k + n), hr: lap.hr ?? null, maxHr: lap.max_hr ?? null, rest_s: rest, lapStep: lap.step ?? null });
-        k += n;
-      });
-      return { groups: out, by: "laps" };
+      const groups = swimLaps.map((lap, i) => { const g = swimLapGroup(laps, lap, lengths.slice(k, k + counts[i])); k += counts[i]; return g; });
+      return { groups, by: "laps" };
     }
   }
   // Ohne passende Runden: neue Gruppe, sobald die Frequenz deutlich springt
@@ -98,7 +108,7 @@ function swimSplitLengths(w, lengths, pool) {
   // einzelne Ausreißer-Bahnen an die vorige Gruppe hängen
   const merged = [];
   groups.forEach(g => { if (g.length < 2 && merged.length) merged[merged.length - 1].push(...g); else merged.push(g); });
-  return { groups: merged.map(g => ({ lengths: g, hr: null, maxHr: null, rest_s: null })), by: "rate" };
+  return { groups: merged.map(g => ({ lengths: g, hr: null, maxHr: null, rest_s: null, restMaxHr: null, restHr: null })), by: "rate" };
 }
 
 /* Intervalle einer Beckeneinheit:
@@ -121,8 +131,12 @@ function swimIntervals(w) {
     const stroked = ls.filter(l => Number(l.strokes) > 0);
     const rate = siMean(ls.map(l => Number(l.stroke_rate)).filter(v => v > 0));
     const strokes = siMean(stroked.map(l => Number(l.strokes)));
-    const swolfs = ls.map(l => Number.isFinite(Number(l.swolf)) && l.swolf != null ? Number(l.swolf)
-      : (Number(l.strokes) > 0 ? Number(l.duration_s) + Number(l.strokes) : NaN));
+    // SWOLF nur für Bahnen mit Zügen (ältere Daten hatten bei Technikbahnen
+    // fälschlich Zeit + 0 Züge als SWOLF)
+    const swolfs = stroked.map(l => (l.swolf != null && Number.isFinite(Number(l.swolf)) ? Number(l.swolf) : Number(l.duration_s) + Number(l.strokes)));
+    const lenHr = ls.map(l => Number(l.hr)).filter(v => v > 0);
+    const hrAvg = lenHr.length ? siMean(lenHr) : g.hr;
+    const hrMax = Math.max(lenHr.length ? Math.max(...lenHr) : 0, g.maxHr || 0) || null;
     const speed = dist / time;
     const dps = strokes ? pool / strokes : null;
     const types = ls.map(l => l.stroke_type).filter(Boolean);
@@ -136,11 +150,15 @@ function swimIntervals(w) {
       swolf: siMean(swolfs) != null ? Math.round(siMean(swolfs) * 10) / 10 : null,
       dps: dps != null ? Math.round(dps * 100) / 100 : null,
       si: dps != null ? Math.round(speed * dps * 100) / 100 : null,
-      hr: g.hr != null ? Math.round(g.hr) : null, maxHr: g.maxHr != null ? Math.round(g.maxHr) : null,
+      hr: hrAvg != null ? Math.round(hrAvg) : null, maxHr: hrMax != null ? Math.round(hrMax) : null,
       rest_s: g.rest_s != null ? Math.round(g.rest_s) : null,
+      restMaxHr: g.restMaxHr != null ? Math.round(g.restMaxHr) : null,
+      peakHr: Math.max(hrMax || 0, g.restMaxHr || 0) || null, // inkl. Nachlauf in der Pause
+      start_s: ls[0].start_s != null ? Number(ls[0].start_s) : null,
+      lapN: g.lapN ?? null, lapIntensity: g.lapIntensity || null,
       rateRange: (() => { const r = ls.map(l => Number(l.stroke_rate)).filter(v => v > 0); return r.length >= 2 ? Math.round((Math.max(...r) - Math.min(...r)) * 10) / 10 : null; })(),
       paceCv: ls.length >= 3 ? Math.round(Math.sqrt(siMean(ls.map(l => (Number(l.duration_s) - time / ls.length) ** 2))) / (time / ls.length) * 1000) / 10 : null,
-      mPerBeat: g.hr ? Math.round(speed * 60 / g.hr * 100) / 100 : null,
+      mPerBeat: hrAvg ? Math.round(speed * 60 / hrAvg * 100) / 100 : null,
       fade_s: ls.length >= 3 ? Math.round((Number(ls[ls.length - 1].duration_s) - Number(ls[0].duration_s)) * 10) / 10 : null,
       splDrift: stroked.length >= 3 ? Number(stroked[stroked.length - 1].strokes) - Number(stroked[0].strokes) : null,
       kind,
@@ -188,7 +206,16 @@ function swimRateKeywordSource(w) {
 function swimRateAnalysis(w, opts = {}) {
   const base = swimIntervals(w);
   if (!base) return null;
-  const swim = base.intervals.filter(i => i.kind === "Kraul" && i.rate > 0 && i.spl > 0);
+  // Ein-/Ausschwimmen (Runde als warmup/cooldown markiert oder deutlich
+  // länger als die übrigen Intervalle, am Anfang bzw. Ende) gehört nicht in
+  // den Frequenz-Vergleich.
+  const kraul = base.intervals.filter(i => i.kind === "Kraul" && i.rate > 0 && i.spl > 0);
+  const medDist = siMedian(kraul.map(i => i.dist_m));
+  kraul.forEach((i, k) => {
+    if (i.lapIntensity === "warmup" || (k === 0 && kraul.length >= 4 && i.dist_m >= 2 * medDist)) i.role = "Einschwimmen";
+    else if (i.lapIntensity === "cooldown" || (k === kraul.length - 1 && kraul.length >= 4 && i.dist_m >= 2 * medDist)) i.role = "Ausschwimmen";
+  });
+  const swim = kraul.filter(i => !i.role);
   const rates = swim.map(i => i.rate);
   const rateMin = rates.length ? Math.min(...rates) : null, rateMax = rates.length ? Math.max(...rates) : null;
   const keyword = opts.keyword !== undefined ? opts.keyword : swimRateKeywordSource(w);
@@ -230,24 +257,22 @@ function swimRateAnalysis(w, opts = {}) {
       rateRange: siMean(it.map(i => i.rateRange)) != null ? Math.round(siMean(it.map(i => i.rateRange)) * 10) / 10 : null,
     };
   });
-  // Effizienteste Stufe = niedrigster SWOLF; schnellste = niedrigste Pace
-  out.best = out.steps.reduce((a, s) => (s.swolf < a.swolf ? s : a), out.steps[0]);
+  // Effizienteste Stufe = niedrigster SWOLF (bei Gleichstand die schnellere);
+  // schnellste = niedrigste Pace
+  out.best = out.steps.reduce((a, s) => (s.swolf < a.swolf || (s.swolf === a.swolf && s.sec100 < a.sec100) ? s : a), out.steps[0]);
   out.fastest = out.steps.reduce((a, s) => (s.sec100 < a.sec100 ? s : a), out.steps[0]);
   out.siBest = out.steps.reduce((a, s) => (s.si > a.si ? s : a), out.steps[0]);
   const beat = out.steps.filter(s => s.mPerBeat);
   out.beatBest = beat.length >= 2 ? beat.reduce((a, s) => (s.mPerBeat > a.mPerBeat ? s : a), beat[0]) : null;
-  // Ab welcher Frequenz bringt mehr Frequenz kein Tempo mehr?
-  out.flatAbove = null;
-  for (let k = 1; k < out.steps.length; k++) {
-    const a = out.steps[k - 1], b = out.steps[k];
-    const gain = (a.sec100 - b.sec100) / (b.rate - a.rate); // s/100 m je +1 Zug/min
-    if (gain < SWIM_RATE_STEP_FLAT) { out.flatAbove = a.rate; break; }
-  }
-  // Zielbereich: von der effizientesten Stufe bis zur Stufe, ab der es nicht
-  // mehr schneller wird (bzw. der schnellsten)
-  const hiCand = out.flatAbove != null ? out.flatAbove : out.fastest.rate;
-  const lo = Math.min(out.best.rate, hiCand), hi = Math.max(out.best.rate, hiCand);
-  out.range = [lo, hi === lo ? lo + 2 : hi];
+  // Ab welcher Frequenz bringt mehr Frequenz kein Tempo mehr? Die niedrigste
+  // Stufe, die schon fast so schnell ist wie die schnellste (≤ 1,5 s/100 m) -
+  // jede höhere Stufe kostet nur noch Züge und Puls.
+  const plateau = out.steps.find(st => st.sec100 <= out.fastest.sec100 + 1.5) || out.fastest;
+  out.sweetSpot = plateau;
+  out.flatAbove = plateau.rate < out.steps[out.steps.length - 1].rate ? plateau.rate : null;
+  // Zielbereich: von der effizientesten Stufe bis zum Tempo-Plateau
+  const lo = Math.min(out.best.rate, plateau.rate), hi = Math.max(out.best.rate, plateau.rate);
+  out.range = hi === lo ? [lo - 1, lo + 1] : [lo, hi];
 
   // Soll-Ist: Frequenzen laut Plan/Name/Notiz
   const targets = opts.targets !== undefined ? opts.targets : swimPlannedTexts(w).flatMap(swimTargetRates);
@@ -270,13 +295,52 @@ function swimRateAnalysis(w, opts = {}) {
   return out;
 }
 
+/* Direkte Vergleiche zwischen zwei Kraul-Intervallen mit unterschiedlicher
+   Frequenz (mind. 2 Züge/min auseinander):
+   - "gleich schnell": Tempo höchstens 2,5 s/100 m auseinander -> was kostet
+     welche Frequenz an Puls und SWOLF?
+   - "gleicher Puls": Ø Puls höchstens 3 Schläge auseinander -> welche
+     Frequenz ist bei gleicher Anstrengung schneller?
+   Sortiert nach Aussagekraft, höchstens `max`. */
+function swimIntervalPairs(intervals, max = 5) {
+  const sw = (intervals || []).filter(i => i.kind === "Kraul" && !i.role && i.rate > 0 && i.sec100);
+  const out = [];
+  for (let x = 0; x < sw.length; x++) for (let y = x + 1; y < sw.length; y++) {
+    const [lo, hi] = sw[x].rate <= sw[y].rate ? [sw[x], sw[y]] : [sw[y], sw[x]];
+    if (hi.rate - lo.rate < 2) continue;
+    const dPace = hi.sec100 - lo.sec100; // negativ = höhere Frequenz schneller
+    const dHr = lo.hr && hi.hr ? hi.hr - lo.hr : null;
+    const dPeak = lo.peakHr && hi.peakHr ? hi.peakHr - lo.peakHr : null;
+    const dSwolf = lo.swolf != null && hi.swolf != null ? hi.swolf - lo.swolf : null;
+    if (Math.abs(dPace) <= 2.5 && (dHr != null || dSwolf != null)) {
+      const cheaper = (dHr || 0) + (dSwolf || 0) * 1.5 >= 0 ? lo : hi;
+      out.push({ type: "samePace", lo, hi, dPace, dHr, dPeak, dSwolf, better: cheaper, weight: Math.abs(dHr || 0) + Math.abs(dSwolf || 0) * 2 });
+    } else if (dHr != null && Math.abs(dHr) <= 3 && Math.abs(dPace) >= 3) {
+      out.push({ type: "sameHr", lo, hi, dPace, dHr, dPeak, dSwolf, better: dPace < 0 ? hi : lo, weight: Math.abs(dPace) });
+    }
+  }
+  return out.sort((a, b) => b.weight - a.weight).slice(0, max);
+}
+
+function swimPairText(p) {
+  const { lo, hi } = p;
+  const name = i => `I${i.n} (${siNum(i.rate, 0)}/min)`;
+  const sw = p.dSwolf != null ? `, SWOLF ${siNum(lo.swolf)} gegen ${siNum(hi.swolf)}` : "";
+  if (p.type === "samePace") {
+    const hr = p.dHr != null ? `Ø Puls ${lo.hr} gegen ${hi.hr}${p.dPeak != null ? ` (Spitze inkl. Pause ${lo.peakHr} gegen ${hi.peakHr})` : ""}` : "";
+    return `${name(lo)} und ${name(hi)} fast gleich schnell (${siPace(lo.sec100)} gegen ${siPace(hi.sec100)}/100m): ${[hr, sw.slice(2)].filter(Boolean).join(", ")} → ${name(p.better)} war bei gleichem Tempo sparsamer`;
+  }
+  return `${name(lo)} und ${name(hi)} bei gleichem Puls (${lo.hr} gegen ${hi.hr}): Tempo ${siPace(lo.sec100)} gegen ${siPace(hi.sec100)}/100m${sw} → ${name(p.better)} war bei gleicher Anstrengung schneller`;
+}
+
 function swimIntervalText(i) {
-  const bits = [`I${i.n} ${i.lengths}×${i.dist_m / i.lengths} m${i.kind !== "Kraul" ? ` (${i.kind})` : ""}`, `${siPace(i.sec100)}/100m`];
+  const bits = [`I${i.n} ${i.lengths}×${i.dist_m / i.lengths} m${i.kind !== "Kraul" ? ` (${i.kind})` : i.role ? ` (${i.role})` : ""}`, `${siPace(i.sec100)}/100m`];
   if (i.rate) bits.push(`${siNum(i.rate, 0)} Züge/min`);
   if (i.spl) bits.push(`${siNum(i.spl)} Züge/25 m`);
   if (i.swolf != null) bits.push(`SWOLF ${siNum(i.swolf)}`);
   if (i.dps) bits.push(`${siNum(i.dps, 2)} m/Zug`);
   if (i.hr) bits.push(`HF ${i.hr}${i.maxHr ? `/${i.maxHr}` : ""}`);
+  if (i.restMaxHr && i.restMaxHr > (i.maxHr || 0)) bits.push(`Puls-Spitze erst in der Pause ${i.restMaxHr}`);
   if (i.mPerBeat) bits.push(`${siNum(i.mPerBeat, 2)} m/Herzschlag`);
   if (i.rateRange != null && i.rateRange >= 3) bits.push(`Frequenz schwankte um ${siNum(i.rateRange, 0)}/min`);
   if (i.paceCv != null && i.paceCv >= 5) bits.push(`Bahnzeiten ungleichmäßig (±${siNum(i.paceCv, 0)} %)`);
@@ -309,6 +373,8 @@ function swimIntervalContextLines(w, comparable = [], analysis) {
     lines.push(`Vergleich mit ${cmp.length} ähnlichen früheren Beckeneinheiten: Ø SWOLF früher ${siNum(avg)} (diese Einheit ${siNum(w.avg_swolf)}, ${w.avg_swolf <= avg ? "besser" : "schlechter"} um ${siNum(Math.abs(w.avg_swolf - avg))})${rateAvg != null && w.avg_stroke_rate != null ? `; Ø Zugfrequenz früher ${siNum(rateAvg, 0)}/min (diese ${siNum(w.avg_stroke_rate, 0)}/min)` : ""}.`);
   }
 
+  const pairs = swimIntervalPairs(a.intervals);
+  if (pairs.length) lines.push(`Direkte Vergleiche zwischen Intervallen (berechnet, wichtigste zuerst): ${pairs.map(swimPairText).join(" | ")}`);
   if (!a.isRateSession) return lines;
   lines.push(`ZUGFREQUENZ-TECHNIKTRAINING erkannt (${a.reason}). Auswertung der Frequenz-Stufen (Kraul, sortiert nach Frequenz): ${a.steps.map(s => `${s.rate}/min → ${siPace(s.sec100)}/100m, ${siNum(s.spl)} Züge/25 m, SWOLF ${siNum(s.swolf)}, ${siNum(s.dps, 2)} m/Zug${s.hr ? `, HF ${s.hr}` : ""} (I${s.intervals.join("+I")})`).join(" | ")}`);
   const rel = [];
@@ -321,7 +387,7 @@ function swimIntervalContextLines(w, comparable = [], analysis) {
   const res = [`effizienteste Frequenz (niedrigster SWOLF ${siNum(a.best.swolf)}): ${a.best.rate}/min bei ${siPace(a.best.sec100)}/100m`,
     `schnellste Stufe: ${a.fastest.rate}/min mit ${siPace(a.fastest.sec100)}/100m`];
   if (a.siBest && a.siBest.rate !== a.best.rate) res.push(`bester Schwimmindex (Tempo × Zuglänge): ${a.siBest.rate}/min`);
-  if (a.flatAbove != null) res.push(`über ${a.flatAbove}/min kaum noch schneller (weniger als ${siNum(SWIM_RATE_STEP_FLAT)} s/100 m je +1 Zug/min), nur mehr Züge`);
+  if (a.flatAbove != null) res.push(`ab ${a.flatAbove}/min schon fast so schnell wie maximal (${siPace(a.sweetSpot.sec100)}/100m) – höhere Frequenzen kosten nur noch Züge und Puls`);
   else if (a.fastest.rate === a.steps[a.steps.length - 1].rate) res.push("bis zur höchsten getesteten Frequenz noch schneller geworden – die Grenze liegt evtl. höher");
   res.push(`Zielbereich daraus: ${a.range[0]}–${a.range[1]} Züge/min`);
   if (a.beatBest && a.beatBest.rate !== a.best.rate) res.push(`meiste Meter pro Herzschlag (sparsamste Stufe für den Kreislauf): ${a.beatBest.rate}/min`);

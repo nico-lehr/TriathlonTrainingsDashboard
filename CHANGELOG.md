@@ -4,6 +4,21 @@ Jede Version hat hier einen Abschnitt `## <Versionsnummer>` (genau wie in der
 Datei `VERSION`). Der Text darunter erscheint auf GitHub als Release-Text und
 im Dashboard unter „Was ist neu?“. Neueste Version oben.
 
+## 3.3.1
+
+**Neu: Schwimm-Analyse mit Diagrammen und genauerer KI-Auswertung**
+- Bei jeder Beckeneinheit gibt es jetzt die „Schwimm-Analyse“ statt der einfachen Rundentabelle.
+- **Verlauf je Bahn zum Übereinanderlegen:** Tempo, Puls, SWOLF, Zugfrequenz und Züge pro 25 m einzeln an- und abschalten. Jede Kurve hat ihre eigene Skala, die Intervalle sind hinterlegt. Antippen zeigt alle Werte der Bahn.
+- **Punktwolke:** jedes Intervall ein Punkt – Zugfrequenz gegen Tempo, SWOLF, Puls oder Zuglänge, die Farbe zeigt den Puls. So siehst du sofort, wo du gleich schnell warst, aber mit weniger Puls.
+- **Intervall-Tabelle:** eine Zeile pro Intervall, die Pause gehört dazu. Mit Tempo, Zugfrequenz, Zügen pro 25 m, SWOLF, Strecke pro Zug, Puls, Puls-Spitze in der Pause und Metern pro Herzschlag. Bester und schwächster Wert sind markiert, jede Spalte lässt sich sortieren.
+- **Direkte Vergleiche:** z. B. „bei 22/min fast gleich schnell wie bei 25/min, aber 14 Schläge weniger Puls und besserer SWOLF“. Die KI startet ihre Auswertung damit und geht Intervall für Intervall vor. Bei Technikeinheiten vergleicht sie keine Durchschnittswerte mehr mit früheren Einheiten.
+- Einschwimmen und Technikübungen zählen nicht mehr in den Frequenz-Vergleich. Der Zielbereich reicht jetzt von der effizientesten Frequenz bis zu der Frequenz, ab der du nicht mehr schneller wirst.
+
+**Behoben**
+- In der Rundentabelle fehlte beim Schwimmen das Tempo („–“). Jetzt wird es aus Strecke und Zeit berechnet.
+- Technikbahnen ohne Züge zählten bisher mit „Zeit + 0 Zügen“ in den SWOLF und mit 0 Zügen/min in die Zugfrequenz. Das hat beide Durchschnitte verfälscht.
+- Für jede Bahn werden jetzt Startzeit und Puls gespeichert. Ältere Einheiten werden beim nächsten Garmin-Abruf automatisch neu eingelesen.
+
 ## 3.3.0
 
 **Neu: Der Coach lernt aus jedem Training (Lessons Learned)**
