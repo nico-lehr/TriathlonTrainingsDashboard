@@ -4,6 +4,13 @@ Jede Version hat hier einen Abschnitt `## <Versionsnummer>` (genau wie in der
 Datei `VERSION`). Der Text darunter erscheint auf GitHub als Release-Text und
 im Dashboard unter „Was ist neu?“. Neueste Version oben.
 
+## 3.3.2
+
+**Geändert: Schwimm-Analyse übersichtlicher, Coach kürzer**
+- Die Intervall-Tabelle ist jetzt eingeklappt. Mit „Alle Intervall-Details“ klappst du sie bei Bedarf auf.
+- Bei einem Zugfrequenz-Training antwortet der Coach jetzt kurz in drei Absätzen: das Fazit (welche Frequenz war am besten und warum), was das für dich heißt, und ein konkreter Vorschlag fürs nächste Mal. Keine Auflistung aller Werte mehr, die stehen in Tabelle und Diagrammen.
+- Ältere Auswertungen zeigen den Hinweis „Neu auswerten“.
+
 ## 3.3.1
 
 **Neu: Schwimm-Analyse mit Diagrammen und genauerer KI-Auswertung**

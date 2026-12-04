@@ -2968,3 +2968,7 @@ body.m-graphit .mi-cmp-worse .mi-cmp-dir, body.m-graphit .mi-t-warn { color: #ff
 .sa-sorted { color: var(--text-primary) !important; }
 td.sa-best, span.sa-best { color: var(--c-good-text); font-weight: 650; }
 td.sa-worst, span.sa-worst { color: var(--c-warn-text); font-weight: 650; }
+.sa-details > summary { cursor: pointer; font-size: 12.5px; font-weight: 620; color: var(--text-secondary); padding: 8px 0; list-style: none; }
+.sa-details > summary::-webkit-details-marker { display: none; }
+.sa-details > summary::before { content: "▸"; display: inline-block; margin-right: 6px; transition: transform 0.15s ease; }
+.sa-details[open] > summary::before { transform: rotate(90deg); }

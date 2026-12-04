@@ -116,12 +116,13 @@ test("Prompt: Zugfrequenz-Regel und längeres Limit nur bei Zugfrequenz-Training
   vm.runInContext(fs.readFileSync(path.join(ROOT, "js/ai/prompts.js"), "utf8"), ctx, { filename: "prompts.js" });
   ctx.buildWorkoutAnalysisContext = () => "Intervalle aus den Bahnen der Uhr ...\nZUGFREQUENZ-TECHNIKTRAINING erkannt";
   const p = vm.runInContext("buildWorkoutAnalysisPrompt({}, [])", ctx);
-  assert.match(p, /effizienteste Frequenz und den Zielbereich/);
-  assert.match(p, /max\. ca\. 380 Wörter/);
+  assert.match(p, /genau drei kurzen Absätzen/);
+  assert.match(p, /Keine Aufzählung aller Intervalle/);
+  assert.match(p, /max\. ca\. 120 Wörter/);
   ctx.buildWorkoutAnalysisContext = () => "Intervalle aus den Bahnen der Uhr ...";
   const p2 = vm.runInContext("buildWorkoutAnalysisPrompt({}, [])", ctx);
   assert.doesNotMatch(p2, /ZUGFREQUENZ-TECHNIKTRAINING - darum/);
-  assert.match(p2, /SWOLF, Züge pro 25 m und Zugfrequenz je Intervall/);
+  assert.match(p2, /Keine Auflistung aller Intervalle/);
   ctx.buildWorkoutAnalysisContext = () => "Diese Einheit: Laufen";
   assert.match(vm.runInContext("buildWorkoutAnalysisPrompt({}, [])", ctx), /max\. ca\. 220 Wörter/);
 });

@@ -109,11 +109,11 @@ function buildSwimAnalysisHtml(w) {
         <div class="chart-wrap sa-scatter"></div>
         <p class="sa-hint">Farbe = Ø Puls im Intervall (grün niedrig, rot hoch). Liegen zwei Punkte gleich hoch, aber einer ist grüner, warst du dort gleich gut mit weniger Puls.</p>
       </div>
-      <div class="sa-block">
-        <h5>Intervalle (Pause gehört zum Intervall davor)</h5>
+      <details class="sa-block sa-details">
+        <summary>Alle Intervall-Details (${a.intervals.length} Intervalle)</summary>
         <div class="wd-laps-scroll"><table class="wd-laps-table sa-table"><thead></thead><tbody></tbody></table></div>
-        <p class="sa-hint"><span class="sa-best">grün</span> = bester, <span class="sa-worst">orange</span> = schwächster Wert der Kraul-Intervalle. Spalte antippen zum Sortieren. „Spitze Pause“: Unter Wasser kommt der Puls verzögert an, die Spitze liegt oft erst in der Pause.</p>
-      </div>
+        <p class="sa-hint">Die Pause gehört zum Intervall davor. <span class="sa-best">grün</span> = bester, <span class="sa-worst">orange</span> = schwächster Wert der Kraul-Intervalle. Spalte antippen zum Sortieren. „Spitze Pause“: Unter Wasser kommt der Puls verzögert an, die Spitze liegt oft erst in der Pause.</p>
+      </details>
     </div>`;
 }
 

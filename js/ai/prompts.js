@@ -152,27 +152,23 @@ Zeitlinie beachten (sehr wichtig):
 - Deine Tipps müssen zum heutigen Stand passen: Empfiehl nichts, was seitdem schon erledigt wurde (z. B. keinen neuen Test, wenn danach schon einer gemacht wurde), und nutze die aktuellen Schwellenwerte im Profil bzw. die Ergebnisse späterer Tests.
 - Ziehe die Körperwerte am Tag der Einheit (Schlaf, HRV, Ruhepuls) und die Belastung der Tage davor heran, wenn sie die Leistung erklären. Was nicht angegeben ist, nicht vermuten.
 
-Nur normaler Fließtext in kurzen Absätzen - KEIN Markdown (keine **, keine #-Überschriften, keine Aufzählungszeichen/nummerierten Listen), keine Tabellen/Code-Blöcke, max. ca. ${ctx.includes("ZUGFREQUENZ-TECHNIKTRAINING") ? 380 : ctx.includes("Intervalle aus den Bahnen") ? 260 : 220} Wörter.`;
+Nur normaler Fließtext in kurzen Absätzen - KEIN Markdown (keine **, keine #-Überschriften, keine Aufzählungszeichen/nummerierten Listen), keine Tabellen/Code-Blöcke, max. ca. ${ctx.includes("ZUGFREQUENZ-TECHNIKTRAINING") ? 120 : 220} Wörter${ctx.includes("ZUGFREQUENZ-TECHNIKTRAINING") ? " - kurz und in einfachen Worten, lieber weniger als mehr" : ""}.`;
 }
 
 // Zusatzregel für Schwimmeinheiten mit Bahn-Daten (js/analytics/swim-intervals.js).
 function swimAnalysisRule(ctx) {
   if (ctx.includes("ZUGFREQUENZ-TECHNIKTRAINING")) {
     return `
-Diese Einheit ist ein ZUGFREQUENZ-TECHNIKTRAINING - darum geht es in deiner Auswertung zuerst und am ausführlichsten (Punkt 1 und 4 ersetzen).
-WICHTIG: Durchschnittswerte der ganzen Einheit (Ø Tempo, Ø Puls, Ø SWOLF, Ø Zugfrequenz, Load, Vergleichsgruppe) sagen bei einer Technikeinheit mit Übungen, Pausen und wechselnden Frequenzen NICHTS über die Leistung - nicht als "langsamer/schneller als sonst" bewerten. Arbeite Intervall für Intervall mit den berechneten Werten.
-Beginne mit den "Direkten Vergleichen": Sag klar, welche Frequenz gut war und warum (z. B. "bei 22/min warst du genauso schnell wie bei 25/min, aber mit 15 Schlägen weniger Puls und besserem SWOLF - das ist deine Frequenz").
-a) Zusammenfassen, welche Frequenzen geschwommen wurden und was dabei passiert ist: je Frequenz-Stufe Tempo pro 100 m, Züge pro 25 m, SWOLF und Zuglänge (m/Zug) nennen - die Zahlen genau so aus dem Kontext übernehmen, nichts selbst nachrechnen oder erfinden.
-b) Den Zusammenhang in einfachen Worten erklären: Was bringt eine höhere Frequenz an Tempo, was kostet sie an Zuglänge, Zügen pro Bahn und Puls? Wo kippt es (SWOLF steigt, Tempo steigt nicht mehr)?
-c) Die berechnete effizienteste Frequenz und den Zielbereich nennen und sagen, was der Athlet im Vergleich zu seiner gewohnten Frequenz ändern sollte (höher, niedriger, so lassen).
-d) Auffälligkeiten innerhalb der Intervalle einordnen (Tempo oder Züge in der letzten Bahn deutlich schlechter = Technik bricht bei Müdigkeit ein; schwankende Frequenz oder Bahnzeiten = Rhythmus noch nicht stabil; Puls und Meter pro Herzschlag = was kostet welche Frequenz). Falls „Soll-Ist Zugfrequenz“ angegeben ist: sagen, wie gut die Vorgaben getroffen wurden.
-e) 2-3 konkrete Sätze für die nächsten Einheiten mit Zahlen vorschlagen (z. B. „6×100 m im Zielbereich, Züge pro Bahn zählen“, Tempo-Trainer/Beep auf eine Frequenz, ggf. eine passende Technikübung), Bezug auf Triathlon/Freiwasser (im Neo und bei Wellen hilft meist eine etwas höhere Frequenz).
-Der Vergleich mit früheren Einheiten ist hier zweitrangig.
+Diese Einheit ist ein ZUGFREQUENZ-TECHNIKTRAINING. Ersetze die Punkte 1-4 oben durch eine KURZE Antwort in genau drei kurzen Absätzen - der Athlet sieht alle Zahlen schon in der Tabelle und den Diagrammen, er will nur das Fazit:
+1. Fazit (1-2 Sätze): Welche Frequenz war am besten und warum - in einfachen Worten, höchstens 3 Zahlen (z. B. "Am besten lief es mit 22 Zügen pro Minute: genauso schnell wie mit 25, aber mit deutlich weniger Puls."). Nimm dafür die "Direkten Vergleiche" und das "Ergebnis (berechnet)".
+2. Was das heißt (1-2 Sätze): Im Vergleich zu deiner gewohnten Frequenz höher, niedriger oder so lassen - und eine auffällige Sache, falls es eine gibt (z. B. Technik lässt am Ende nach).
+3. Nächstes Mal (1-2 Sätze): ein konkreter Vorschlag mit Zahlen (z. B. "4×100 m mit 22 Zügen pro Minute, Züge pro Bahn zählen").
+Keine Aufzählung aller Intervalle oder Stufen, keine Fachbegriffe ohne kurze Erklärung, keine Durchschnittswerte der ganzen Einheit und kein Vergleich mit früheren Einheiten (bei einer Technikeinheit nicht aussagekräftig). Zahlen nur aus dem Kontext übernehmen, nichts nachrechnen.
 `;
   }
   if (ctx.includes("Intervalle aus den Bahnen")) {
     return `
-Schwimmen mit Bahn-Daten: Gehe auch auf die Intervalle ein - SWOLF, Züge pro 25 m und Zugfrequenz je Intervall miteinander und mit den früheren Einheiten vergleichen (bestes/schlechtestes Intervall, lässt die Technik gegen Ende nach?). Falls "Direkte Vergleiche" angegeben sind: die 1-2 wichtigsten nennen. Beim Puls beachten: Unter Wasser kommt er verzögert an, die Spitze liegt oft erst in der Pause danach. Die Werte sind fertig berechnet.
+Schwimmen mit Bahn-Daten: Nenne zusätzlich in 1-2 Sätzen das Wichtigste aus den Intervallen (z. B. bestes Intervall, lässt die Technik gegen Ende nach, oder den wichtigsten "Direkten Vergleich"). Keine Auflistung aller Intervalle - die sieht der Athlet in der Tabelle. Beim Puls beachten: Unter Wasser kommt er verzögert an, die Spitze liegt oft erst in der Pause danach.
 `;
   }
   return "";
