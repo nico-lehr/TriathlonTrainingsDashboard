@@ -107,17 +107,6 @@ auch die im selben Detail-Modal ohnehin berechnete Trainingsbelastung
 KI-Kontext statt nur visuell in der Kachel/im Chart. Seit 3.0 auch die auf
 der Uhr eingetragene gefühlte Anstrengung (RPE), das Gefühl, die Temperatur
 und die Runden/Intervalle (`ctxLapsLine`, höchstens 16).
-Bei Beckeneinheiten mit Bahn-Daten ersetzen seit 3.3.0 die Schwimm-Intervalle
-(`swimIntervalContextLines`, `js/analytics/swim-intervals.js`) die Rundenzeile:
-je Intervall Pace, Zugfrequenz, Züge/25 m, SWOLF, m/Zug, Puls, Pause und
-Nachlassen, SWOLF-Spanne und Vergleich mit der Vergleichsgruppe. Ist es ein
-Zugfrequenz-Training (Stichwort in Name/Notiz/Plan oder Frequenzspanne ≥ 6),
-kommen die Frequenz-Stufen, die Zusammenhänge (Gerade über die Intervalle),
-effizienteste Frequenz, Grenze ohne Tempo-Gewinn und ein Zielbereich dazu;
-`buildWorkoutAnalysisPrompt` hat dann eine eigene Regel (`swimAnalysisRule`)
-und wertet auch ohne 3 Vergleichseinheiten aus. `latestSwimRateSessionLine`
-steht im kompakten Kontext (Ziel-Tipps, Chat) und im Schwimmtechnik-Text des
-Plans.
 
 `buildCoachPrompt()`/`buildWorkoutAnalysisPrompt()` (`js/ai/prompts.js`)
 verpacken diesen Kontext zusammen mit einer kurzen System-Anweisung in den
@@ -268,8 +257,8 @@ Trainings hinaus (früher als `training_memory` geplant, siehe unten).
 * **Fakten je Einheit, ohne KI** (`buildLessonFacts`): Plan erfüllt?,
   Vergleich mit ähnlichen früheren Einheiten (Tempo/Puls/Leistung, „effizienter“
   oder „zäher als sonst“), die Einordnung der Messwerte
-  (`workoutMetricInsightLines`), Split, Zugfrequenz-Ergebnis
-  (`swimIntervalContextLines`), RPE/Gefühl/Bewertung/Notiz, Temperatur.
+  (`workoutMetricInsightLines`), Split,
+  RPE/Gefühl/Bewertung/Notiz, Temperatur.
   `refreshLessonFacts()` legt sie nach jedem `renderAll()` (entprellt) für
   neue Einheiten an und hält die letzten 14 Tage aktuell.
 * **Auswertung nach jedem Training**: `runLessonsAuto()` wertet neue

@@ -121,47 +121,6 @@ def get_swim_lengths(path):
     return lengths
 
 
-def get_hr_points(path):
-    """(Zeitpunkt, Puls) aus allen 'record'-Nachrichten - für den Puls je Bahn."""
-    pts = []
-    with fitdecode.FitReader(path) as fit:
-        for frame in fit:
-            if frame.frame_type == fitdecode.FIT_FRAME_DATA and frame.name == "record":
-                vals = {f.name: f.value for f in frame.fields}
-                ts, hr = vals.get("timestamp"), vals.get("heart_rate")
-                if isinstance(ts, datetime) and hr:
-                    if ts.tzinfo is None:
-                        ts = ts.replace(tzinfo=timezone.utc)
-                    pts.append((ts.timestamp(), hr))
-    return pts
-
-
-def swim_length_hr(pts, t0, t1):
-    """Ø Puls zwischen t0 und t1 (Sekunden seit 1970); ohne Messpunkt im
-    Fenster der nächste Punkt höchstens 5 s daneben. Muss zu swimLengthHr()
-    in js/data/fit-parser.js passen."""
-    inside = [hr for t, hr in pts if t0 <= t <= t1]
-    if inside:
-        return int(sum(inside) / len(inside) + 0.5)
-    near = [(abs(t - (t0 + t1) / 2), hr) for t, hr in pts if t0 - 5 <= t <= t1 + 5]
-    return min(near)[1] if near else None
-
-
-def enrich_swim_lengths(lengths_out, raw_lengths, start_dt, hr_pts):
-    """Startzeit (Sekunden ab Start) und Ø Puls je Bahn ergänzen."""
-    for out, raw in zip(lengths_out or [], raw_lengths or []):
-        st = raw.get("start_time")
-        if isinstance(st, datetime) and st.tzinfo is None:
-            st = st.replace(tzinfo=timezone.utc)
-        if not isinstance(st, datetime) or not isinstance(start_dt, datetime):
-            out["start_s"] = None
-            out["hr"] = None
-            continue
-        out["start_s"] = round((st - start_dt).total_seconds(), 1)
-        dur = out.get("duration_s") or 0
-        out["hr"] = swim_length_hr(hr_pts, st.timestamp(), st.timestamp() + dur) if hr_pts else None
-
-
 def has_gps_track(path):
     """Prüft, ob die Datei echte GPS-Positionsdaten enthält (record-Nachrichten
     mit position_lat/position_long). Freiwasserschwimmen trackt zwingend per
@@ -187,13 +146,11 @@ def summarize_swim_lengths(lengths):
     for i, l in enumerate(lengths):
         t = l.get("total_timer_time") or l.get("total_elapsed_time")
         strokes = l.get("total_strokes")
-        # Technik-/Beinbahnen ohne Züge: kein SWOLF und keine Zugfrequenz (wie
-        # Garmin), sonst verfälschen sie die Durchschnitte.
-        swolf = round(t + strokes) if (t is not None and strokes) else None
+        swolf = round(t + strokes) if (t is not None and strokes is not None) else None
         if swolf is not None:
             swolf_vals.append(swolf)
         rate = l.get("avg_swimming_cadence")
-        if rate:
+        if rate is not None:
             stroke_rates.append(rate)
         stroke = l.get("swim_stroke")
         if stroke is not None:
@@ -223,9 +180,7 @@ STREAM_TARGET_POINTS = 200  # Downsampling-Ziel je Workout (für Detail-Charts)
 # 3: keine neuen Felder - nur damit Einheiten erneut drankommen, die 3.0.0
 #    mangels Archivdatei als erledigt vermerkt hatte (jetzt: Nachladen von Garmin).
 # 4: Pulszonen der Uhr und Zeit je Zone (hr_zones, FIT 'time_in_zone').
-# 5: Schwimmen: Startzeit + Puls je Bahn (lengths[].start_s/hr), Züge und
-#    Bahnen je Runde (laps[].strokes/lengths), Tempo je Runde aus Strecke/Zeit.
-PARSER_VERSION = 5
+PARSER_VERSION = 4
 
 MAX_LAPS = 100  # mehr Runden ergeben keine sinnvolle Auswertung (und blähen die Daten auf)
 
@@ -324,8 +279,6 @@ def get_laps(path, start_time, sport_raw):
             if isinstance(st, datetime) and st.tzinfo is None:
                 st = st.replace(tzinfo=timezone.utc)
             speed = v.get("enhanced_avg_speed") or v.get("avg_speed")
-            if not speed and v.get("total_distance") and dur:
-                speed = v["total_distance"] / dur  # Schwimmrunden haben oft kein Tempo
             cad = v.get("avg_running_cadence") if v.get("avg_running_cadence") is not None else v.get("avg_cadence")
             if cad is not None:
                 cad = combine_cadence(cad, v.get("avg_fractional_cadence"), sport_raw)
@@ -348,10 +301,6 @@ def get_laps(path, start_time, sport_raw):
                 "trigger": trigger if isinstance(trigger, str) else None,
                 "step": v.get("wkt_step_index") if isinstance(v.get("wkt_step_index"), int) else None,
             })
-            if sport_raw == "swimming":
-                strokes = v.get("total_strokes") if v.get("total_strokes") is not None else v.get("total_cycles")
-                laps[-1]["strokes"] = strokes if isinstance(strokes, (int, float)) else None
-                laps[-1]["lengths"] = v.get("num_active_lengths") if isinstance(v.get("num_active_lengths"), int) else None
             if len(laps) >= MAX_LAPS:
                 break
     return laps or None
@@ -666,11 +615,6 @@ def main():
             workout["laps"] = get_laps(path, start_dt, sport_raw)
         except Exception:
             workout["laps"] = None
-        if sport_raw == "swimming" and swim_lengths_out:
-            try:
-                enrich_swim_lengths(swim_lengths_out, raw_lengths, start_dt, get_hr_points(path))
-            except Exception:
-                pass
         try:
             workout["hr_zones"] = get_hr_zones(path)
         except Exception:
