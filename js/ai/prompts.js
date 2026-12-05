@@ -145,35 +145,14 @@ Gib eine kurze Auswertung auf Deutsch:
 2. Falls eine eigene Notiz und/oder Bewertung des Athleten zu dieser oder ähnlichen früheren Einheiten angegeben ist: das subjektive Gefühl mit den objektiven Werten (Pace/HF/Load) in Bezug setzen (z.B. "fühlte sich hart an" bei unauffälligen Werten, oder eine niedrige Bewertung trotz guter Pace) - ist keine Notiz/Bewertung vorhanden, diesen Punkt einfach auslassen statt etwas zu vermuten.
 3. Falls eine "Einordnung der Messwerte" angegeben ist: die 1-3 aussagekräftigsten Werte bewerten (gut/mittel/verbesserungswürdig und ob besser oder schlechter als sonst) und kurz in einfachen Worten erklären, was das bedeutet. Wenn der Athlet laut Notiz gezielt an etwas arbeitet (z. B. höhere Schrittfrequenz), genau dazu Rückmeldung geben, ob es wirkt. Die Richtwerte sind allgemeine Orientierung - der Vergleich mit den eigenen früheren Werten bei ähnlichem Tempo ist wichtiger.
 4. 2-4 konkrete, sofort umsetzbare Tipps für die nächsten ähnlichen Einheiten.
-${swimAnalysisRule(ctx)}
+
 Zeitlinie beachten (sehr wichtig):
 - Die Vergleichsgruppe enthält nur Einheiten VOR dieser Einheit. Was unter "SEIT dieser Einheit schon absolviert" steht, geschah DANACH. Beschreibe spätere Einheiten nie als "damals" oder "früher".
 - "Deine Notiz" ist ausschließlich die eigene Notiz zu DIESER Einheit. Notizen und Bewertungen anderer Einheiten immer mit ihrem Datum nennen und nie dieser Einheit zuschreiben.
 - Deine Tipps müssen zum heutigen Stand passen: Empfiehl nichts, was seitdem schon erledigt wurde (z. B. keinen neuen Test, wenn danach schon einer gemacht wurde), und nutze die aktuellen Schwellenwerte im Profil bzw. die Ergebnisse späterer Tests.
 - Ziehe die Körperwerte am Tag der Einheit (Schlaf, HRV, Ruhepuls) und die Belastung der Tage davor heran, wenn sie die Leistung erklären. Was nicht angegeben ist, nicht vermuten.
 
-Nur normaler Fließtext in kurzen Absätzen - KEIN Markdown (keine **, keine #-Überschriften, keine Aufzählungszeichen/nummerierten Listen), keine Tabellen/Code-Blöcke, max. ca. ${ctx.includes("ZUGFREQUENZ-TECHNIKTRAINING") ? 380 : ctx.includes("Intervalle aus den Bahnen") ? 260 : 220} Wörter.`;
-}
-
-// Zusatzregel für Schwimmeinheiten mit Bahn-Daten (js/analytics/swim-intervals.js).
-function swimAnalysisRule(ctx) {
-  if (ctx.includes("ZUGFREQUENZ-TECHNIKTRAINING")) {
-    return `
-Diese Einheit ist ein ZUGFREQUENZ-TECHNIKTRAINING - darum geht es in deiner Auswertung zuerst und am ausführlichsten (Punkt 1 und 4 ersetzen):
-a) Zusammenfassen, welche Frequenzen geschwommen wurden und was dabei passiert ist: je Frequenz-Stufe Tempo pro 100 m, Züge pro 25 m, SWOLF und Zuglänge (m/Zug) nennen - die Zahlen genau so aus dem Kontext übernehmen, nichts selbst nachrechnen oder erfinden.
-b) Den Zusammenhang in einfachen Worten erklären: Was bringt eine höhere Frequenz an Tempo, was kostet sie an Zuglänge, Zügen pro Bahn und Puls? Wo kippt es (SWOLF steigt, Tempo steigt nicht mehr)?
-c) Die berechnete effizienteste Frequenz und den Zielbereich nennen und sagen, was der Athlet im Vergleich zu seiner gewohnten Frequenz ändern sollte (höher, niedriger, so lassen).
-d) Auffälligkeiten innerhalb der Intervalle einordnen (Tempo oder Züge in der letzten Bahn deutlich schlechter = Technik bricht bei Müdigkeit ein; schwankende Frequenz oder Bahnzeiten = Rhythmus noch nicht stabil; Puls und Meter pro Herzschlag = was kostet welche Frequenz). Falls „Soll-Ist Zugfrequenz“ angegeben ist: sagen, wie gut die Vorgaben getroffen wurden.
-e) 2-3 konkrete Sätze für die nächsten Einheiten mit Zahlen vorschlagen (z. B. „6×100 m im Zielbereich, Züge pro Bahn zählen“, Tempo-Trainer/Beep auf eine Frequenz, ggf. eine passende Technikübung), Bezug auf Triathlon/Freiwasser (im Neo und bei Wellen hilft meist eine etwas höhere Frequenz).
-Der Vergleich mit früheren Einheiten ist hier zweitrangig.
-`;
-  }
-  if (ctx.includes("Intervalle aus den Bahnen")) {
-    return `
-Schwimmen mit Bahn-Daten: Gehe auch auf die Intervalle ein - SWOLF, Züge pro 25 m und Zugfrequenz je Intervall miteinander und mit den früheren Einheiten vergleichen (bestes/schlechtestes Intervall, lässt die Technik gegen Ende nach?). Die Werte sind fertig berechnet.
-`;
-  }
-  return "";
+Nur normaler Fließtext in kurzen Absätzen - KEIN Markdown (keine **, keine #-Überschriften, keine Aufzählungszeichen/nummerierten Listen), keine Tabellen/Code-Blöcke, max. ca. 220 Wörter.`;
 }
 
 // Baut den Prompt fuer "Lessons Learned" EINER geplanten (noch nicht

@@ -214,9 +214,5 @@ function swimTechniqueContextText(analysis, gear) {
   const fit = ok.filter(d => d.focus.some(f => topIds.includes(f)));
   bits.push(`Passende Technikübungen (id: Name – Schwerpunkt): ${fit.map(d => `${d.id}: ${d.name} – ${SWIM_FOCUS[d.focus[0]]}`).join("; ")}.`);
   bits.push(`Hilfsmittel beim Schwimmen: ${[...have].map(g => SWIM_GEAR[g]).join(", ") || "keine"}.`);
-  if (typeof latestSwimRateSessionLine === "function") {
-    const rl = latestSwimRateSessionLine();
-    if (rl) bits.push(`${rl} Den Zielbereich bei Technik-/Tempoeinheiten nutzen (z. B. „Zugfrequenz 30–34/min halten“ im Hinweis).`);
-  }
   return bits.join("\n");
 }

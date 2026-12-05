@@ -535,7 +535,7 @@ async function replanFromCoachNote(note) {
 
 // Version des Auswertungs-Kontexts: ältere Auswertungen (ohne Zeitlinie,
 // Körperwerte, "seitdem absolviert") bekommen in der Ansicht einen Hinweis.
-const WORKOUT_ANALYSIS_CTX = 4; // 3: mit Einordnung der Messwerte (2.4.40); 4: Schwimm-Intervalle + Zugfrequenz-Training (3.3.0)
+const WORKOUT_ANALYSIS_CTX = 5; // 3: mit Einordnung der Messwerte (2.4.40); 4-5: Schwimm-Intervalle (3.3.0/3.3.1, in 3.3.2 zurückgenommen) - Wert bleibt, damit nicht jede Auswertung als veraltet gilt
 
 function workoutsBefore(w, all) {
   return w && w._date ? all.filter(o => !o._date || o._date < w._date) : all;
@@ -547,7 +547,6 @@ async function generateWorkoutAnalysis(file) {
   // Nur Einheiten VOR dieser vergleichen - spätere (z. B. ein CSS-Test am
   // Tag danach) stehen getrennt als "seitdem absolviert" im Kontext.
   const comparable = findComparableWorkouts(w, workoutsBefore(w, ALL));
-  // Ein Zugfrequenz-Training vergleicht ohnehin seine eigenen Frequenz-Stufen.
   // Seit 3.3.0 (Lessons Learned) wird JEDES Training ausgewertet, auch mit
   // weniger als 3 ähnlichen früheren Einheiten: Der Kontext sagt dann
   // "Auswertung nur aus dieser Einheit selbst", und die Einheit kann trotzdem

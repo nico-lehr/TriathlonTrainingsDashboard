@@ -93,11 +93,6 @@ function chatWorkoutLine(w) {
   if (w.avg_hr != null) bits.push(`Ø HF ${w.avg_hr}`);
   if (w.training_load != null) bits.push(`Load ${Math.round(w.training_load)}`);
   if (w.rpe != null) bits.push(`RPE ${chatNum(w.rpe, 0)}/10`);
-  if (w.avg_stroke_rate != null) bits.push(`Ø ${chatNum(w.avg_stroke_rate, 0)} Züge/min`);
-  if (w.avg_swolf != null) bits.push(`Ø SWOLF ${chatNum(w.avg_swolf, 0)}`);
-  if (w.lengths && typeof swimRateAnalysis === "function") {
-    try { const a = swimRateAnalysis(w); if (a && a.isRateSession) bits.push(`Zugfrequenz-Training ${chatNum(a.rateMin, 0)}–${chatNum(a.rateMax, 0)}/min (Details als Anhang „Ein Training“)`); } catch (e) { /* ohne */ }
-  }
   return `- ${bits.join(" · ")}`;
 }
 
@@ -132,12 +127,6 @@ function buildCoachChatOverview() {
   if (others.length) out.push(`Weitere Ziele: ${others.map(g => `${g.name} (${g.sport}, ${g.date}${g.priority ? ", Priorität " + g.priority : ""})`).join(" | ")}`);
   const recent = chatWorkoutsSince(14);
   out.push(`Absolvierte Einheiten der letzten 14 Tage:\n${recent.length ? recent.map(chatWorkoutLine).join("\n") : "- (keine)"}`);
-  // Das jüngste Zugfrequenz-Training der letzten 14 Tage geht mit allen
-  // Intervall-Werten mit - ohne dass der Athlet es extra anhängen muss.
-  if (typeof swimRateAnalysis === "function" && typeof swimIntervalContextLines === "function") {
-    const rateW = [...recent].reverse().find(w => { try { const a = w.lengths && swimRateAnalysis(w); return a && a.isRateSession; } catch (e) { return false; } });
-    if (rateW) out.push(`Details zum Zugfrequenz-Training vom ${chatDay(chatWorkoutDay(rateW))}:\n${swimIntervalContextLines(rateW, []).join("\n")}`);
-  }
   out.push(`Geplante Einheiten der nächsten 14 Tage:\n${chatPlanLines(14).join("\n")}`);
   // Lessons Learned / Erkenntnis-Buch (js/data/lessons-learned.js)
   try { if (typeof lessonsContextLines === "function") out.push(...lessonsContextLines()); } catch (e) { /* optional */ }
@@ -165,9 +154,7 @@ function chatWorkoutDetail(w) {
     if (comparable.length && typeof buildWorkoutAnalysisContext === "function") return buildWorkoutAnalysisContext(w, comparable);
   } catch (e) { /* einfache Fassung unten */ }
   lines.push(`Diese Einheit: ${chatWorkoutLine(w).slice(2)}`);
-  const swimLines = typeof swimIntervalContextLines === "function" ? swimIntervalContextLines(w, []) : [];
-  if (swimLines.length) lines.push(...swimLines);
-  else if (typeof ctxLapsLine === "function") { const l = ctxLapsLine(w); if (l) lines.push(l); }
+  if (typeof ctxLapsLine === "function") { const l = ctxLapsLine(w); if (l) lines.push(l); }
   const note = typeof getWorkoutNote === "function" ? getWorkoutNote(w.file) : null;
   if (note && note.note) lines.push(`Eigene Notiz: "${note.note}"`);
   return lines.join("\n");
@@ -254,7 +241,6 @@ So antwortest du:
 - Deutsch, du-Form, einfache Worte - auch Fachfremde sollen es verstehen. Fachbegriffe kurz erklären.
 - Ehrlich und konkret: stütze dich auf die Daten oben und nenne die Zahlen, auf die du dich beziehst. Fehlen Daten, sag das und erfinde nichts; schlag ggf. vor, was der Athlet anhängen kann (ein Training, die letzten 3 Monate, Erholung 30 Tage, Plan 6 Wochen).
 - Diskutiere auf Augenhöhe: Wenn der Athlet etwas vorhat, das du für ungünstig hältst, sag es mit Begründung - die Entscheidung bleibt seine.
-- Steht oben ein Zugfrequenz-Training mit berechneten Werten (Frequenz-Stufen, SWOLF, Zuglänge, Zielbereich) und fragt der Athlet nach dem Schwimmen oder diesem Training: geh konkret auf diese Werte ein, erklär was sie bedeuten und was er daraus fürs nächste Schwimmen macht. Nicht selbst nachrechnen.
 - Erkenntnis-Buch: Sagt der Athlet etwas, das eine Erkenntnis (L…) klar bestätigt oder ihr widerspricht (z. B. "das stimmt bei mir nicht, ich laufe bei Hitze genauso"), oder nennt er eine neue dauerhafte Erfahrung über sich, trag das in "erkenntnisse" ein: [{"id":"L3","urteil":"bestaetigt|widerspricht|anpassen","neue_fassung":"nur bei anpassen","beleg":"was der Athlet gesagt hat"}] bzw. für Neues {"urteil":"neu","sport":"Laufen|Rad|Schwimmen|Kraft|Allgemein","thema":"1-2 Wörter","aussage":"...","pruefen":"wie man es prüft","beleg":"..."}. Nur eigene Aussagen des Athleten, nie deine Vermutungen. Sonst "erkenntnisse": null.
 - Bei Schmerzen, Verletzungen oder gesundheitlichen Warnzeichen: vorsichtig sein und zu Ärztin/Arzt bzw. Physiotherapie raten, keine Diagnosen.
 - So lang wie nötig, so kurz wie möglich. Struktur nur mit einfachen Mitteln: Absätze, Listen mit "- ", **fett** für das Wichtigste.
