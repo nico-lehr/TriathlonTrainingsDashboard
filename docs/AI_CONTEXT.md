@@ -257,8 +257,8 @@ Trainings hinaus (früher als `training_memory` geplant, siehe unten).
 * **Fakten je Einheit, ohne KI** (`buildLessonFacts`): Plan erfüllt?,
   Vergleich mit ähnlichen früheren Einheiten (Tempo/Puls/Leistung, „effizienter“
   oder „zäher als sonst“), die Einordnung der Messwerte
-  (`workoutMetricInsightLines`), Split, Zugfrequenz-Ergebnis
-  (`swimIntervalContextLines`), RPE/Gefühl/Bewertung/Notiz, Temperatur.
+  (`workoutMetricInsightLines`), Split,
+  RPE/Gefühl/Bewertung/Notiz, Temperatur.
   `refreshLessonFacts()` legt sie nach jedem `renderAll()` (entprellt) für
   neue Einheiten an und hält die letzten 14 Tage aktuell.
 * **Auswertung nach jedem Training**: `runLessonsAuto()` wertet neue

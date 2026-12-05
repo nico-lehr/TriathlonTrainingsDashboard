@@ -4,6 +4,14 @@ Jede Version hat hier einen Abschnitt `## <Versionsnummer>` (genau wie in der
 Datei `VERSION`). Der Text darunter erscheint auf GitHub als Release-Text und
 im Dashboard unter „Was ist neu?“. Neueste Version oben.
 
+## 3.3.2
+
+**Zurückgenommen: Zugfrequenz- und Intervall-Auswertung beim Schwimmen**
+- Die detaillierte Schwimm-Auswertung aus 3.3.0 und 3.3.1 (Intervall-Tabelle, Diagramme zum Übereinanderlegen, Zugfrequenz-Stufen, direkte Vergleiche) hat nicht gut funktioniert und ist wieder raus.
+- Schwimmen sieht wieder aus wie vor 3.3.0: Rundentabelle in der Trainingsansicht, normale KI-Auswertung.
+- Das Erkenntnis-Buch (Lessons Learned) bleibt unverändert.
+- Eine schon gespeicherte lange Schwimm-Auswertung kannst du mit „Neu auswerten“ durch eine normale ersetzen.
+
 ## 3.3.1
 
 **Neu: Schwimm-Analyse mit Diagrammen und genauerer KI-Auswertung**

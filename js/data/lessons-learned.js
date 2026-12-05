@@ -154,14 +154,6 @@ function buildLessonFacts(w, all = lessonsAll()) {
     facts.push(`Split: zweite Hälfte ${lessonsNum(Math.abs(s), 1)} % ${s > 0 ? "schneller (negativer Split)" : "langsamer (eingebrochen oder bewusst ausgelaufen)"}.`);
   });
 
-  // Schwimm-Intervalle (js/analytics/swim-intervals.js, falls vorhanden)
-  safe(() => {
-    if (typeof swimRateAnalysis !== "function" || typeof swimIntervalContextLines !== "function") return;
-    const a = swimRateAnalysis(w);
-    if (!a || !a.isRateSession) return;
-    swimIntervalContextLines(w, []).filter(l => /^Ergebnis/.test(l)).slice(0, 3).forEach(l => facts.push(lessonsClip(l, 300)));
-  });
-
   // Gefühl: RPE / Gefühl von der Uhr, eigene Bewertung und Notiz
   safe(() => {
     const bits = [];
