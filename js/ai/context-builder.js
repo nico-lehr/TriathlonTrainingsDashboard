@@ -663,9 +663,6 @@ function buildWorkoutAnalysisContext(w, comparable) {
   const groupNote = indoor
     ? " - die Gruppe enthält ausschließlich Indoor-Einheiten, die Ähnlichkeit wurde über die DAUER (±20%) bestimmt, nicht über die Distanz"
     : "";
-  if (swimLines.some(l => l.startsWith("ZUGFREQUENZ-TECHNIKTRAINING"))) {
-    lines.push("Hinweis: Technikeinheit mit Übungen, Pausen und bewusst wechselnder Zugfrequenz - die folgenden Durchschnitte der ganzen Einheit und der Vergleich mit früheren Einheiten sagen nichts über die Leistung aus. Maßgeblich sind die Intervall-Werte oben.");
-  }
   if (!comparable.length) lines.push("Vergleichsgruppe: keine ähnlichen früheren Einheiten - Auswertung nur aus dieser Einheit selbst.");
   else lines.push(`Vergleichsgruppe: ${comparable.length} ähnliche ${comparisonGroupLabel(w)}-Einheiten VOR dieser Einheit${spanBits.length ? " (" + spanBits.join("") + ")" : ""}${groupNote}`);
 

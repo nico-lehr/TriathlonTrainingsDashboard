@@ -97,7 +97,6 @@ gehalten wird. Felder, wie sie aktuell tatsächlich befüllt werden:
   num_active_lengths: null,           // Anzahl aktiv geschwommener Bahnen (ohne Pausen)
   avg_stroke_rate: null,              // Ø Zugfrequenz, Züge/min
   dominant_stroke: null,              // häufigster Schwimmstil über alle Bahnen, z.B. "Freistil"
-  // lengths[]: { length_no, duration_s, strokes, stroke_rate, swolf (nur mit Zügen), speed_mps, stroke_type, start_s, hr } - start_s/hr ab Parser-Stand 5
   lengths: null,                      // Roh-Bahnen-Array (intern, fürs SWOLF/Stroke-Rate-Aggregat) -
                                        // nicht direkt in der UI, nur die Ø-Werte oben
 

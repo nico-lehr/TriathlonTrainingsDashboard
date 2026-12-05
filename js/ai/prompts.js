@@ -159,9 +159,7 @@ Nur normaler Fließtext in kurzen Absätzen - KEIN Markdown (keine **, keine #-�
 function swimAnalysisRule(ctx) {
   if (ctx.includes("ZUGFREQUENZ-TECHNIKTRAINING")) {
     return `
-Diese Einheit ist ein ZUGFREQUENZ-TECHNIKTRAINING - darum geht es in deiner Auswertung zuerst und am ausführlichsten (Punkt 1 und 4 ersetzen).
-WICHTIG: Durchschnittswerte der ganzen Einheit (Ø Tempo, Ø Puls, Ø SWOLF, Ø Zugfrequenz, Load, Vergleichsgruppe) sagen bei einer Technikeinheit mit Übungen, Pausen und wechselnden Frequenzen NICHTS über die Leistung - nicht als "langsamer/schneller als sonst" bewerten. Arbeite Intervall für Intervall mit den berechneten Werten.
-Beginne mit den "Direkten Vergleichen": Sag klar, welche Frequenz gut war und warum (z. B. "bei 22/min warst du genauso schnell wie bei 25/min, aber mit 15 Schlägen weniger Puls und besserem SWOLF - das ist deine Frequenz").
+Diese Einheit ist ein ZUGFREQUENZ-TECHNIKTRAINING - darum geht es in deiner Auswertung zuerst und am ausführlichsten (Punkt 1 und 4 ersetzen):
 a) Zusammenfassen, welche Frequenzen geschwommen wurden und was dabei passiert ist: je Frequenz-Stufe Tempo pro 100 m, Züge pro 25 m, SWOLF und Zuglänge (m/Zug) nennen - die Zahlen genau so aus dem Kontext übernehmen, nichts selbst nachrechnen oder erfinden.
 b) Den Zusammenhang in einfachen Worten erklären: Was bringt eine höhere Frequenz an Tempo, was kostet sie an Zuglänge, Zügen pro Bahn und Puls? Wo kippt es (SWOLF steigt, Tempo steigt nicht mehr)?
 c) Die berechnete effizienteste Frequenz und den Zielbereich nennen und sagen, was der Athlet im Vergleich zu seiner gewohnten Frequenz ändern sollte (höher, niedriger, so lassen).
@@ -172,7 +170,7 @@ Der Vergleich mit früheren Einheiten ist hier zweitrangig.
   }
   if (ctx.includes("Intervalle aus den Bahnen")) {
     return `
-Schwimmen mit Bahn-Daten: Gehe auch auf die Intervalle ein - SWOLF, Züge pro 25 m und Zugfrequenz je Intervall miteinander und mit den früheren Einheiten vergleichen (bestes/schlechtestes Intervall, lässt die Technik gegen Ende nach?). Falls "Direkte Vergleiche" angegeben sind: die 1-2 wichtigsten nennen. Beim Puls beachten: Unter Wasser kommt er verzögert an, die Spitze liegt oft erst in der Pause danach. Die Werte sind fertig berechnet.
+Schwimmen mit Bahn-Daten: Gehe auch auf die Intervalle ein - SWOLF, Züge pro 25 m und Zugfrequenz je Intervall miteinander und mit den früheren Einheiten vergleichen (bestes/schlechtestes Intervall, lässt die Technik gegen Ende nach?). Die Werte sind fertig berechnet.
 `;
   }
   return "";

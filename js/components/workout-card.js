@@ -309,7 +309,7 @@ function buildWorkoutDetailHtml(w) {
       ${(() => { const rest = insights.filter(x => !shownCharts.has(x.chart)); return rest.length ? `<div><h4>Weitere Werte eingeordnet</h4>${metricInsightsHtml(rest)}</div>` : ""; })()}
     </div>
     ${buildWorkoutFeelCheckHtml(w)}
-    ${(typeof buildSwimAnalysisHtml === "function" && buildSwimAnalysisHtml(w)) || buildWorkoutLapsHtml(w)}
+    ${buildWorkoutLapsHtml(w)}
     ${buildWorkoutLoadStatsHtml(w)}
     ${buildWorkoutEquipmentHtml(w)}
     ${buildWorkoutRatingHtml(w)}
@@ -574,7 +574,7 @@ function buildWorkoutLapsHtml(w) {
   const rows = laps.map(l => `<tr class="${l.intensity === "rest" || l.intensity === "recovery" ? "wd-lap-rest" : ""}">
       <td>${l.n}${WORKOUT_LAP_LABELS[l.intensity] ? ` <small>${WORKOUT_LAP_LABELS[l.intensity]}</small>` : ""}</td>
       <td>${fmtDurationClock(l.dur_s || 0)}</td>
-      ${hasDist ? `<td>${dist(l.dist_m)}</td><td>${pace(l.speed || (l.dist_m && l.dur_s ? l.dist_m / l.dur_s : null))}</td>` : ""}
+      ${hasDist ? `<td>${dist(l.dist_m)}</td><td>${pace(l.speed)}</td>` : ""}
       ${hasHr ? `<td>${l.hr ? Math.round(l.hr) : "–"}${l.max_hr ? ` <small>/ ${Math.round(l.max_hr)}</small>` : ""}</td>` : ""}
       ${hasPower ? `<td>${l.power ? Math.round(l.power) + " W" : "–"}</td>` : ""}
     </tr>`).join("");
@@ -775,8 +775,6 @@ function renderWorkoutDetailCharts(w, rootEl) {
   if (hrProfileHost) renderWorkoutHrProfile(w, hrProfileHost);
   const radarHost = rootEl.querySelector(".wd-radar-chart");
   if (radarHost) renderWorkoutLoadRadar(w, radarHost);
-
-  if (typeof renderSwimAnalysis === "function") renderSwimAnalysis(w, rootEl);
 
   const analysisBtn = rootEl.querySelector(".wd-analysis-btn");
   if (analysisBtn) analysisBtn.addEventListener("click", () => generateWorkoutAnalysis(w.file));
