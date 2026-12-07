@@ -198,6 +198,11 @@ test("Auto-Auswertung: nur neue Trainings ohne Auswertung, neueste zuerst, max. 
   app.workoutAnalysisCache = { "done.fit": { analysis: "x" } };
   assert.deepStrictEqual(run(`lessonsAutoCandidates(ALL, "${TODAY}").map(w => w.file)`), ["a.fit", "b.fit"]);
 
+  // runLessonsAuto() fragt das heutige Datum selbst ab (todayStr) - auf den
+  // Testtag festnageln, sonst fallen die Trainings ein paar Tage später aus
+  // dem 3-Tage-Fenster und der Test schlägt je nach Datum fehl.
+  const realToday = app.todayStr;
+  app.todayStr = () => TODAY;
   const calls = [];
   app.generateWorkoutAnalysis = async f => { calls.push(f); app.workoutAnalysisCache[f] = { analysis: "ok" }; };
   app.userIsActive = () => true;
@@ -212,6 +217,7 @@ test("Auto-Auswertung: nur neue Trainings ohne Auswertung, neueste zuerst, max. 
   app.userIsActive = () => false;
   await run("runLessonsAuto()");
   assert.strictEqual(calls.length, 3, "niemand da -> keine Tokens");
+  app.todayStr = realToday;
 });
 
 test("Prompt-Zusatz nennt die Erkenntnisse mit ID und das JSON-Format", () => {
