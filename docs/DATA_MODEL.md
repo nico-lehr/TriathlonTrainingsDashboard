@@ -1158,4 +1158,14 @@ Abstand. Die KI bekommt die fälligen Tests mit festem Tag; fehlt einer im Plan,
 Erledigte Tests der letzten 21 Tage wertet `perfTestResults` aus (Messwert aus der
 Trainingsdatei des Tages) und schlägt in der Trainingsplan-Kachel neue Schwellen vor.
 Profil: `perfTestDates` (letzter Test je Art), `perfTestApplied` (übernommen/ausgeblendet).
+Als gemacht gilt ein Test (`perfTestLastDates`), wenn eine Test-Einheit im Plan erledigt
+ist – erkannt am `perfTest`-Feld oder am Titel („FTP-Test“, „Rampentest“, „CSS-Test“ …,
+`perfTestKeyOf`), auch wenn sie kürzer als geplant war –, ein Datum im Profil steht oder
+(nur FTP) eine Radeinheit der letzten 8 Wochen 20 min auf Testniveau enthält
+(95 % der besten 20 min ≥ 97 % der FTP im Profil). Kommt ein offener Test zu früh
+(< 8 Wochen nach dem letzten) oder doppelt, macht `perfTestsFixPlan` daraus eine normale
+Einheit derselben Sportart (Sweet-Spot / Tempodauerlauf / CSS-Intervalle) – im Plan-Check
+bei jedem Lauf (mit Rückgängig) und direkt nach jeder KI-Planung. Selbst eingetragene
+Einheiten und Wünsche (`source: "manual"`) bleiben. Die KI bekommt zusätzlich die
+kürzlich gemachten Tests als Verbot (`perfTestsRecentLine`).
 

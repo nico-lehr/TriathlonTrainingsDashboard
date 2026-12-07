@@ -4,6 +4,15 @@ Jede Version hat hier einen Abschnitt `## <Versionsnummer>` (genau wie in der
 Datei `VERSION`). Der Text darunter erscheint auf GitHub als Release-Text und
 im Dashboard unter „Was ist neu?“. Neueste Version oben.
 
+## 3.3.3
+
+**Behoben: Leistungstests (FTP, CSS, 5 km) wurden zu früh wieder eingeplant**
+- Ein FTP-Test zählt jetzt auch dann als gemacht, wenn er kürzer war als geplant, an einem anderen Tag gefahren wurde oder gar nicht im Plan stand. Das Dashboard erkennt ihn an den Wattwerten (20 Minuten auf FTP-Niveau).
+- Test-Einheiten werden auch am Namen erkannt („FTP-Test Rolle“, „Rampentest“, „CSS-Test“), nicht nur am internen Test-Kennzeichen.
+- Steht ein Test zu früh im Plan (weniger als 8 Wochen nach dem letzten) oder doppelt, macht der Plan-Check daraus eine normale Einheit derselben Sportart, z. B. Sweet-Spot-Intervalle auf der Rolle. Das lässt sich wie jede Plan-Check-Änderung rückgängig machen.
+- Der KI-Coach erfährt, wann du zuletzt getestet hast, und plant bis dahin keinen neuen Test mehr.
+- Selbst eingetragene Tests bleiben unangetastet.
+
 ## 3.3.2
 
 **Zurückgenommen: Zugfrequenz- und Intervall-Auswertung beim Schwimmen**
