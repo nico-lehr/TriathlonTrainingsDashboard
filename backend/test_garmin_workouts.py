@@ -244,7 +244,9 @@ class SwimAndDefaultsTest(unittest.TestCase):
         with open(os.path.join(root, "js", "data", "strength-exercises.js"), encoding="utf-8") as f:
             ids = re.findall(r'^\s+id: "([a-z0-9-]+)"', f.read(), re.M)
         self.assertGreaterEqual(len(ids), 45)
-        catalog = {(cat, name) for _, cat, name in _RAW}
+        # garminconnect bis 0.3.21: (Name, Kategorie, Übung); ab 0.3.22 mit
+        # weiteren Feldern dahinter: (Name, Kategorie, Übung, Anzeigename, ...).
+        catalog = {(row[1], row[2]) for row in _RAW}
         for ex_id in ids:
             self.assertIn(ex_id, GARMIN_EXERCISES, ex_id)
             self.assertIn(GARMIN_EXERCISES[ex_id], catalog, ex_id)
