@@ -106,7 +106,9 @@ test("Umfang: Gesamtzeit gegen das Wochenziel und Regelmäßigkeit je Sportart",
   // letzte 4 Wochen: 4 × 2 h pro Woche = 8 h, davor 12 Wochen je 6 h
   for (let d = 1; d < 112; d++) {
     if (d % 7 === 0 || d % 7 === 3 || d % 7 === 5) continue;
-    all.push({ sport: d % 2 ? "Laufen" : "Rad", _date: daysAgo(d), duration_min: d < 28 ? 120 : 90, distance_km: 10 });
+    // Laufen alle 3-4 Tage (d % 7 = 1 oder 4), damit jede Kalenderwoche einen
+    // Lauf hat - egal an welchem Wochentag der Test läuft (vorher hing es am Datum).
+    all.push({ sport: d % 7 === 1 || d % 7 === 4 ? "Laufen" : "Rad", _date: daysAgo(d), duration_min: d < 28 ? 120 : 90, distance_km: 10 });
   }
   setup({ profile: { weeklyHours: 8 }, all });
   const t = plain(run(`statDetail("time")`));
