@@ -9,7 +9,7 @@ const vm = require("node:vm");
 
 const ROOT = path.join(__dirname, "..", "..");
 const SCRIPTS = ["js/data/race-formats.js", "js/utils/dates.js", "js/utils/formatting.js", "js/utils/calculations.js",
-  "js/analytics/periodization.js", "js/analytics/perf-tests.js"];
+  "js/analytics/periodization.js", "js/analytics/plan-adherence.js", "js/analytics/perf-tests.js"];
 const app = vm.createContext({ DATA: [], window: {}, goals: [], sportGroup: s => s, bestAveragePower: (stream, sec) => stream && stream.best20 });
 SCRIPTS.forEach(f => vm.runInContext(fs.readFileSync(path.join(ROOT, f), "utf8"), app, { filename: f }));
 app.__ = {};
@@ -79,4 +79,74 @@ test("Auswertung: FTP aus 20 Minuten, Lauf-Schwelle aus 5 km", () => {
   assert.strictEqual(ftp.value, 250);
   assert.match(ftp.text, /bisher 240 W/);
   assert.strictEqual(run.value, "4:25"); // 4:10 /km x 1,06
+});
+
+// Fall aus dem Alltag (Dezember 2026): FTP-Test letzte Woche gemacht, trotzdem
+// plante der Coach für Donnerstag wieder einen "FTP-Test Rolle".
+test("verkürzt gemachter Test zählt als gemacht", () => {
+  const planned = [{ id: "t", date: "2026-10-06", sport: "Rad", perfTest: "ftp", status: "geplant", duration_min: 60 }];
+  const history = [...hist(["Rad"]), { date: "2026-10-06T18:00:00", sport: "Rad", duration_min: 38 }];
+  const last = call("perfTestLastDates", planned, {}, history, TODAY);
+  assert.strictEqual(last.ftp, "2026-10-06");
+  assert.deepStrictEqual(call("perfTestsDue", GOAL, WINDOW, { planned, history, profile: {}, todayKey: TODAY }), []);
+});
+
+test("Test ohne test-Feld wird am Titel erkannt", () => {
+  const planned = [{ id: "t", date: "2026-10-06", sport: "Rad", title: "FTP-Test Rolle", status: "erledigt" }];
+  assert.strictEqual(call("perfTestLastDates", planned, {}, [], TODAY).ftp, "2026-10-06");
+  assert.strictEqual(call("perfTestKeyOf", { sport: "Schwimmen", title: "CSS-Intervalle" }), null);
+  assert.strictEqual(call("perfTestKeyOf", { sport: "Schwimmen", title: "CSS-Test" }), "css");
+  assert.strictEqual(call("perfTestKeyOf", { sport: "Rad", title: "Rampentest" }), "ftp");
+});
+
+test("selbst gefahrener FTP-Test (nicht im Plan) wird an der Leistung erkannt", () => {
+  const history = [...hist(["Rad"]), { date: "2026-10-03T18:00:00", sport: "Rad", stream: { best20: 262 } },
+    { date: "2026-10-09T18:00:00", sport: "Rad", stream: { best20: 180 } }];
+  const last = call("perfTestLastDates", [], { ftpWatts: 250 }, history, TODAY);
+  assert.strictEqual(last.ftp, "2026-10-03");               // 262 W x 0,95 = 249 W, also Testniveau
+  assert.strictEqual(call("perfTestLastDates", [], {}, history, TODAY).ftp, null); // ohne FTP keine Erkennung
+});
+
+test("Aufräumen: zu früher Test wird zur normalen Einheit, fälliger bleibt", () => {
+  const list = [
+    { id: "done", date: "2026-10-06", sport: "Rad", perfTest: "ftp", status: "erledigt" },
+    { id: "ftp2", date: "2026-10-15", sport: "Rad", title: "FTP-Test Rolle", perfTest: "ftp", status: "geplant", intensity: "hart", duration_min: 60 },
+    { id: "css", date: "2026-10-13", sport: "Schwimmen", title: "CSS-Test", perfTest: "css", status: "geplant", intensity: "hart" },
+    { id: "wish", date: "2026-10-16", sport: "Rad", title: "FTP-Test", status: "geplant", source: "manual" },
+  ];
+  const r = call("perfTestsFixPlan", list, { history: [], profile: {}, todayKey: TODAY });
+  assert.deepStrictEqual(r.changes.map(c => c.id), ["ftp2"]);
+  const p = r.list.find(x => x.id === "ftp2");
+  assert.strictEqual(p.title, "Sweet-Spot-Intervalle Rolle");
+  assert.strictEqual(p.intensity, "mittel");
+  assert.strictEqual(p.perfTest, undefined);
+  assert.strictEqual(p.date, "2026-10-15");
+  assert.strictEqual(r.list.find(x => x.id === "css").perfTest, "css"); // noch nie getestet -> bleibt
+  assert.strictEqual(r.list.find(x => x.id === "wish").title, "FTP-Test"); // eigener Wunsch bleibt
+  // rückgängig gemacht -> nicht erneut anfassen
+  assert.deepStrictEqual(call("perfTestsFixPlan", list, { todayKey: TODAY, skipIds: ["ftp2"] }).changes, []);
+});
+
+test("Aufräumen: zwei offene Tests derselben Art - der zweite weicht", () => {
+  const list = [
+    { id: "a", date: "2026-10-14", sport: "Schwimmen", perfTest: "css", status: "geplant" },
+    { id: "b", date: "2026-10-28", sport: "Schwimmen", title: "CSS-Test 400/200", status: "geplant" },
+  ];
+  const r = call("perfTestsFixPlan", list, { todayKey: TODAY });
+  assert.deepStrictEqual(r.changes.map(c => c.id), ["b"]);
+  assert.strictEqual(r.list.find(x => x.id === "b").title, "CSS-Intervalle");
+});
+
+test("nach KI-Planung: neuer Test, der nicht fällig ist, wird ersetzt", () => {
+  const list = [{ id: "n", date: "2026-10-15", sport: "Laufen", title: "5-km-Test", perfTest: "run", status: "geplant" }];
+  const r = call("perfTestsFixPlan", list, { todayKey: TODAY, onlyIds: ["n"], dueKeys: ["ftp"] });
+  assert.strictEqual(r.list[0].title, "Tempodauerlauf");
+  assert.strictEqual(call("perfTestsFixPlan", list, { todayKey: TODAY, onlyIds: ["n"], dueKeys: ["run"] }).changes.length, 0);
+});
+
+test("KI-Kontext nennt kürzliche Tests", () => {
+  const line = call("perfTestsRecentLine", { ftp: "2026-10-06", run: null, css: "2026-01-01" }, TODAY);
+  assert.match(line, /FTP-Test Rad zuletzt/);
+  assert.doesNotMatch(line, /CSS/);
+  assert.strictEqual(call("perfTestsRecentLine", { ftp: null }, TODAY), "");
 });

@@ -12,8 +12,11 @@
 //   perfTestResults()   Auswertung erledigter Tests -> Vorschlag für neue Schwellen
 //
 // Nie im Taper, in der Rennwoche oder in der Erholung nach dem Wettkampf.
-// Ein Test zählt als gemacht, wenn die geplante Test-Einheit (perfTest-Feld)
-// erledigt ist oder im Profil ein Testdatum steht (athleteProfile.perfTestDates).
+// Ein Test zählt als gemacht, wenn eine Test-Einheit im Plan (perfTest-Feld
+// oder Titel wie "FTP-Test") erledigt ist - auch kürzer als geplant -, im
+// Profil ein Testdatum steht (athleteProfile.perfTestDates) oder (FTP) eine
+// Radeinheit der letzten 8 Wochen 20 Minuten auf Testniveau enthält.
+//   perfTestsFixPlan()  ersetzt zu frühe/doppelte Tests im Plan (Plan-Check, KI-Plan)
 
 const PERF_TEST_EVERY_DAYS = 56;
 const PERF_TEST_MIN_GAP_DAYS = 2;       // zwei Tests nie näher als 2 Tage beieinander
@@ -46,29 +49,72 @@ function perfDayShift(key, n) {
 }
 const perfDayDiff = (a, b) => Math.round((new Date(b + "T00:00:00") - new Date(a + "T00:00:00")) / 86400000);
 
-// Test gemacht? Von Hand "erledigt" oder am Testtag dieselbe Sportart in
-// (fast) voller Länge trainiert (js/analytics/plan-adherence.js) - ein
-// verkürzter Test oder eine andere Sportart ist kein Test.
-function perfTestDoneSet(planned, history) {
-  const tests = (planned || []).filter(p => p.perfTest);
-  const outs = history && history.length && typeof planOutcomes === "function"
-    ? planOutcomes(tests, history, localDateStr(new Date())) : new Map();
-  return new Set(tests.filter(p => p.status === "erledigt" || (outs.get(p) && outs.get(p).state === "done" && outs.get(p).actual)).map(p => p));
+// Woran eine Einheit als Leistungstest erkannt wird: das perfTest-Feld oder -
+// falls die KI das Feld vergessen hat oder der Test von Hand eingetragen
+// wurde - der Titel ("FTP-Test Rolle", "Rampentest", "CSS-Test" ...).
+const PERF_TEST_TITLE_RX = {
+  ftp: /ftp[\s-]*test|rampe?n?[\s-]*test|stufentest/i,
+  run: /5[\s-]*km[\s-]*test|lauf[\s-]*test|schwellen[\s-]*test/i,
+  css: /css[\s-]*test|400\s*\/\s*200/i,
+};
+function perfTestKeyOf(p) {
+  if (!p) return null;
+  if (p.perfTest && PERF_TEST_BY_KEY[p.perfTest]) return p.perfTest;
+  const text = String(p.title || "");
+  const t = PERF_TESTS.find(x => x.sport === p.sport && PERF_TEST_TITLE_RX[x.key].test(text));
+  return t ? t.key : null;
 }
 
-// Letztes Testdatum je Test: erledigte Test-Einheiten im Plan oder Datum im Profil.
-function perfTestLastDates(planned, profile, history = []) {
+const perfWorkoutDay = w => (w._date ? localDateStr(w._date) : String(w.date || "").slice(0, 10));
+
+// Test gemacht? Von Hand "erledigt" oder am Testtag dieselbe Sportart
+// trainiert (js/analytics/plan-adherence.js) - auch wenn die Einheit kürzer
+// war als geplant: ein FTP-Test mit kurzem Einrollen ist trotzdem ein Test
+// (bis 3.3.2 zählte "kürzer" nicht, dann wurde der Test neu eingeplant).
+function perfTestDoneSet(planned, history, todayKey = localDateStr(new Date())) {
+  const tests = (planned || []).filter(p => perfTestKeyOf(p));
+  const outs = history && history.length && typeof planOutcomes === "function"
+    ? planOutcomes(tests, history, todayKey) : new Map();
+  return new Set(tests.filter(p => {
+    if (p.status === "erledigt") return true;
+    const o = outs.get(p);
+    return !!(o && o.actual && (o.state === "done" || o.state === "shorter"));
+  }));
+}
+
+// FTP-Test, der nicht im Plan stand (z. B. selbst auf der Rolle gefahren):
+// Radeinheiten der letzten 8 Wochen, deren beste 20 Minuten auf Testniveau
+// liegen (95 % davon mindestens 97 % der FTP im Profil). Ohne FTP im Profil
+// keine Erkennung - dann gibt es nichts zu vergleichen.
+function perfFtpEffortDates(history, profile, todayKey) {
+  const ftp = profile && Number(profile.ftpWatts);
+  if (!(ftp > 0) || typeof bestAveragePower !== "function") return [];
+  const since = perfDayShift(todayKey, -PERF_TEST_EVERY_DAYS);
+  const group = s => (typeof sportGroup === "function" ? sportGroup(s) : s);
+  return (history || []).filter(w => {
+    if (!w || w.is_summary || group(w.sport) !== "Rad" || !w.stream) return false;
+    const d = perfWorkoutDay(w);
+    return d >= since && d <= todayKey;
+  }).filter(w => {
+    const best = bestAveragePower(w.stream, 1200);
+    return best && best * 0.95 >= 0.97 * ftp;
+  }).map(perfWorkoutDay);
+}
+
+// Letztes Testdatum je Test: erledigte Test-Einheiten im Plan, Datum im
+// Profil oder (FTP) eine Radeinheit auf Testniveau.
+function perfTestLastDates(planned, profile, history = [], todayKey = localDateStr(new Date())) {
   const out = {};
   PERF_TESTS.forEach(t => { out[t.key] = null; });
-  const done = perfTestDoneSet(planned, history);
-  (planned || []).forEach(p => {
-    if (p.perfTest && out.hasOwnProperty(p.perfTest) && done.has(p) && (!out[p.perfTest] || p.date > out[p.perfTest])) out[p.perfTest] = p.date;
-  });
+  const later = (k, d) => { if (d && d <= todayKey && (!out[k] || d > out[k])) out[k] = d; };
+  const done = perfTestDoneSet(planned, history, todayKey);
+  done.forEach(p => later(perfTestKeyOf(p), p.date));
   const saved = { ...((profile && profile.perfTestDates) || {}) };
   // CSS-Test unter Analyse → Schwimmen (js/components/analysis.js)
   const swimTest = profile && profile.swimCssTest && profile.swimCssTest.date;
-  if (swimTest && (!saved.css || swimTest > saved.css)) saved.css = swimTest;
-  Object.keys(out).forEach(k => { if (saved[k] && (!out[k] || saved[k] > out[k])) out[k] = saved[k]; });
+  if (swimTest) later("css", swimTest);
+  Object.keys(out).forEach(k => later(k, saved[k]));
+  perfFtpEffortDates(history, profile, todayKey).forEach(d => later("ftp", d));
   return out;
 }
 
@@ -81,20 +127,20 @@ function perfTestsDue(goal, windowDates, options = {}) {
   const todayKey = options.todayKey || localDateStr(new Date());
   const history = options.history || [];
   const sports = goal && typeof goalRaceSports === "function" ? goalRaceSports(goal) : ["Schwimmen", "Rad", "Laufen"];
-  const last = perfTestLastDates(planned, profile, history);
+  const last = perfTestLastDates(planned, profile, history, todayKey);
   const end = windowDates[windowDates.length - 1];
   const dow = ["so", "mo", "di", "mi", "do", "fr", "sa"];
   const trainingDays = Array.isArray(profile.trainingDays) ? profile.trainingDays : [];
   const swimDays = Array.isArray(profile.swimDays) ? profile.swimDays : [];
   const since = perfDayShift(todayKey, -42);
   const group = s => (typeof sportGroup === "function" ? sportGroup(s) : s);
-  const taken = (planned || []).filter(p => p.perfTest && p.status === "geplant").map(p => p.date);
+  const taken = (planned || []).filter(p => perfTestKeyOf(p) && p.status === "geplant").map(p => p.date);
 
   const out = [];
   PERF_TESTS.forEach(t => {
     if (!sports.includes(t.sport)) return;
     // Schon ein offener Test dieser Art geplant? Dann nichts Neues.
-    if ((planned || []).some(p => p.perfTest === t.key && p.status === "geplant" && p.date >= todayKey)) return;
+    if ((planned || []).some(p => perfTestKeyOf(p) === t.key && p.status === "geplant" && p.date >= todayKey)) return;
     const sessions = history.filter(w => {
       const d = w._date ? localDateStr(w._date) : String(w.date || "").slice(0, 10);
       return d >= since && d <= todayKey && group(w.sport) === t.sport;
@@ -133,6 +179,65 @@ function perfTestsContextLine(due) {
   return `Leistungstests fällig (alle ${PERF_TEST_EVERY_DAYS / 7} Wochen, damit die Zonen stimmen): ${bits.join(" | ")}. Plane jeden genau an diesem Tag als Einheit mit "test":"<ftp|run|css>", Intensität "hart", Tag davor locker oder frei.`;
 }
 
+// Für die KI: wann zuletzt getestet wurde und dass bis dahin kein neuer Test
+// in den Plan gehört (sonst plant sie gern von sich aus einen "FTP-Test").
+function perfTestsRecentLine(last, todayKey = localDateStr(new Date())) {
+  const fmt = d => (typeof fmtDate === "function" ? fmtDate(new Date(d + "T00:00:00")) : d);
+  const bits = PERF_TESTS.filter(t => last && last[t.key] && perfDayDiff(last[t.key], todayKey) < PERF_TEST_EVERY_DAYS)
+    .map(t => `${t.label} zuletzt am ${fmt(last[t.key])} (nächster frühestens ${fmt(perfDayShift(last[t.key], PERF_TEST_EVERY_DAYS))})`);
+  return bits.length ? `Kürzlich gemachte Leistungstests: ${bits.join(" | ")}. Diese Tests NICHT erneut einplanen - auch nicht unter anderem Namen (Rampentest, 20-min-Test o. ä.).` : "";
+}
+
+// Ersatz, wenn ein Test zu früh im Plan steht: gleiche Sportart, gleicher Tag,
+// gleiche Art von Reiz (Qualitätseinheit), nur ohne Test-Charakter.
+const PERF_TEST_REPLACEMENTS = {
+  ftp: { title: "Sweet-Spot-Intervalle", duration_min: 60, intensity: "mittel",
+    description: "10 min einrollen. 3 × 10 min bei 88–93 % der FTP (zügig, aber kontrolliert), dazwischen je 4 min locker. 12 min ausrollen." },
+  run: { title: "Tempodauerlauf", duration_min: 50, intensity: "mittel",
+    description: "15 min einlaufen. 20 min zügig knapp unter der Schwellenpace (gut kontrollierbar). 15 min auslaufen." },
+  css: { title: "CSS-Intervalle", duration_min: 45, intensity: "mittel", distance_m: 1400,
+    description: "400 m einschwimmen. 8 × 100 m im CSS-Tempo plus 3 s, je 15 s Pause. 200 m ausschwimmen – zusammen 1.400 m." },
+};
+
+function perfTestReplacement(p, key) {
+  const r = PERF_TEST_REPLACEMENTS[key];
+  const { perfTest, steps, ...rest } = p;
+  const indoor = key === "ftp" && /rolle|indoor|zwift|trainer/i.test(String(p.title || ""));
+  return { ...rest, title: indoor ? `${r.title} Rolle` : r.title, duration_min: r.duration_min, intensity: r.intensity,
+    description: r.description, ...(r.distance_m ? { distance_m: r.distance_m } : {}) };
+}
+
+// Aufräumen: Test-Einheiten ab heute, die zu früh kommen (letzter Test noch
+// keine 8 Wochen her, oder ein zweiter Test derselben Art im Plan), werden zu
+// einer normalen Einheit derselben Sportart. Selbst eingetragene Einheiten und
+// Wünsche (source "manual") bleiben, wie sie sind.
+// options.onlyIds + options.dueKeys (nach einer KI-Planung): neue Test-Einheiten,
+// deren Test gar nicht fällig ist, werden ebenfalls ersetzt.
+// Ergebnis: { list, changes: [{ id, key, date, last, title }] }
+// options.skipIds: Einheiten, die nicht angefasst werden (Plan-Check rückgängig gemacht).
+function perfTestsFixPlan(list, { history = [], profile = {}, todayKey = localDateStr(new Date()), onlyIds = null, dueKeys = null, skipIds = [] } = {}) {
+  const last = perfTestLastDates(list, profile, history, todayKey);
+  const only = onlyIds ? new Set(onlyIds) : null;
+  const due = dueKeys ? new Set(dueKeys) : null;
+  const skip = new Set(skipIds || []);
+  const keptOpen = {};
+  const replace = new Map();
+  const changes = [];
+  (list || []).filter(p => p && (p.status || "geplant") === "geplant" && p.date >= todayKey && p.source !== "manual" && perfTestKeyOf(p))
+    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
+    .forEach(p => {
+      const key = perfTestKeyOf(p);
+      const prev = [last[key], keptOpen[key]].filter(Boolean).sort().pop() || null;
+      const tooSoon = prev && perfDayDiff(prev, p.date) < PERF_TEST_EVERY_DAYS;
+      const notDue = due && only && only.has(p.id) && !due.has(key);
+      if ((tooSoon || notDue) && !skip.has(p.id)) {
+        replace.set(p, perfTestReplacement(p, key));
+        changes.push({ id: p.id, key, date: p.date, last: prev, title: p.title });
+      } else keptOpen[key] = p.date;
+    });
+  return { list: (list || []).map(p => replace.get(p) || p), changes };
+}
+
 // Planeintrag (für buildPlannedWorkout) für einen fälligen Test.
 function perfTestEntry(t, date, defaults = {}) {
   return {
@@ -153,7 +258,7 @@ function perfTestsEnsure(list, due, { validate, build, defaults = {}, mutableIds
   const mutable = new Set(mutableIds);
   const blocks = l => (validate ? validate(l).filter(v => v.severity === "block") : []);
   (due || []).forEach(t => {
-    if (cur.some(p => p.perfTest === t.key && p.status === "geplant")) return;
+    if (cur.some(p => perfTestKeyOf(p) === t.key && p.status === "geplant")) return;
     const known = new Set(blocks(cur).map(v => `${v.rule}|${v.date}|${v.workoutId}`));
     let ok = false;
     for (const date of [t.date, ...t.candidates.filter(d => d !== t.date)]) {
@@ -182,9 +287,9 @@ function perfTestResults(planned, history, profile, todayKey = localDateStr(new 
   const out = [];
   const since = perfDayShift(todayKey, -21);
   const group = s => (typeof sportGroup === "function" ? sportGroup(s) : s);
-  const done = perfTestDoneSet(planned, history);
-  (planned || []).filter(p => p.perfTest && done.has(p) && p.date >= since && p.date <= todayKey).forEach(p => {
-    const t = PERF_TEST_BY_KEY[p.perfTest];
+  const done = perfTestDoneSet(planned, history, todayKey);
+  (planned || []).filter(p => done.has(p) && p.date >= since && p.date <= todayKey).forEach(p => {
+    const t = PERF_TEST_BY_KEY[perfTestKeyOf(p)];
     if (!t) return;
     const sameDay = (history || []).filter(w => (w._date ? localDateStr(w._date) : String(w.date || "").slice(0, 10)) === p.date && group(w.sport) === t.sport);
     if (t.key === "ftp") {

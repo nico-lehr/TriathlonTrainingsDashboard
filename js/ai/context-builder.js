@@ -387,6 +387,10 @@ function buildPlanContext(goal, windowDates) {
   if (typeof perfTestsDue === "function") {
     const testLine = perfTestsContextLine(perfTestsDue(goal, windowDates, { planned: plannedWorkouts, history: DATA, profile: athleteProfile, todayKey: todayStr() }));
     if (testLine) lines.push(testLine);
+    if (typeof perfTestsRecentLine === "function") {
+      const recent = perfTestsRecentLine(perfTestLastDates(plannedWorkouts, athleteProfile, DATA, todayStr()), todayStr());
+      if (recent) lines.push(recent);
+    }
   }
 
   // Lessons Learned (js/data/lessons-learned.js): gesicherte Erkenntnisse und

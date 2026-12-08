@@ -246,12 +246,19 @@ async function runPlanCheck({ force = false } = {}) {
     const signals = planCheckSignals(todayKey);
     const sig = planCheckSignature(todayKey);
     const due = planCheckDue(st, todayKey, sig, signals, force);
-    if (!due.near && !due.mid && !due.far) return null;
+    // Leistungstests (js/analytics/perf-tests.js): ein Test, der zu früh kommt
+    // (letzter Test noch keine 8 Wochen her) oder doppelt im Plan steht, wird
+    // bei jedem Lauf zu einer normalen Einheit - auch außerhalb des Takts.
+    const testFix = typeof perfTestsFixPlan === "function"
+      ? perfTestsFixPlan(plannedWorkouts, { history: DATA || [], profile: athleteProfile, todayKey, skipIds: Object.values(st.skip || {}).flat() }) : { list: plannedWorkouts, changes: [] };
+    if (!due.near && !due.mid && !due.far && !testFix.changes.length) return null;
 
     const before = plannedWorkouts;
-    let list = before.slice();
+    let list = testFix.list.slice();
     const reasons = {};
     const fixed = [];
+    const fmtDay = d => new Date(d + "T12:00:00").toLocaleDateString("de-DE", { day: "numeric", month: "numeric" });
+    testFix.changes.forEach(c => { reasons[c.id] = `Test erst 8 Wochen nach dem letzten (${fmtDay(c.last)}) sinnvoll`; });
     const fix = (l, s) => applyPlanSuggestion(l, s, { goalId: goal.id, source: "guard" });
     const validate = l => planRuleViolations(l);
 
@@ -282,7 +289,7 @@ async function runPlanCheck({ force = false } = {}) {
       list = f.list; fixed.push(...f.fixed);
     }
 
-    const tier = due.near ? "near" : due.mid ? "mid" : "far";
+    const tier = due.near ? "near" : due.mid ? "mid" : due.far ? "far" : "tests";
     const entry = planCheckCommit(before, list, { tier, reasons, fixed });
     if (due.near) { st.near = todayKey; st.sig = planCheckSignature(todayKey); }
     if (due.mid) { st.mid = todayKey; st.midSig = due.missedSig; }

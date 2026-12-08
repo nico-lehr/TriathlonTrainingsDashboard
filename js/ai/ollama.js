@@ -399,6 +399,16 @@ async function generateTrainingPlan(goalId, { replace = false, windowDates: fixe
           mutableIds: finalList.filter(p => !known.has(p.id)).map(p => p.id),
         });
         finalList = tests.list;
+        // Zu frühe oder nicht fällige Tests (die KI plant gern von sich aus
+        // einen "FTP-Test") werden zu einer normalen Einheit derselben Sportart.
+        if (typeof perfTestsFixPlan === "function") {
+          const fixedTests = perfTestsFixPlan(finalList, {
+            history: DATA, profile: athleteProfile, todayKey: todayStr(),
+            onlyIds: finalList.filter(p => !known.has(p.id)).map(p => p.id), dueKeys: due.map(t => t.key),
+          });
+          finalList = fixedTests.list;
+          tests.replaced = fixedTests.changes;
+        }
       }
       // Sicherheitsnetz (js/analytics/plan-guard.js): Trainingstage, die die KI
       // leer gelassen hat, bekommen eine lockere Einheit - innerhalb der Regeln
