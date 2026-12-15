@@ -4,7 +4,7 @@ Jede Version hat hier einen Abschnitt `## <Versionsnummer>` (genau wie in der
 Datei `VERSION`). Der Text darunter erscheint auf GitHub als Release-Text und
 im Dashboard unter „Was ist neu?“. Neueste Version oben.
 
-## 3.3.4
+## 3.3.5
 
 **Behoben: Zielevent-Karten auf dem Handy**
 - Lange Event-Namen werden nicht mehr von den Badges „A/B/C“ und „Garmin“ überdeckt. Der Name bricht sauber um und die Badges stehen direkt hinter dem letzten Wort.
