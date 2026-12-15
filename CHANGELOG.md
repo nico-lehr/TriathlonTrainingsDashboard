@@ -4,10 +4,18 @@ Jede Version hat hier einen Abschnitt `## <Versionsnummer>` (genau wie in der
 Datei `VERSION`). Der Text darunter erscheint auf GitHub als Release-Text und
 im Dashboard unter „Was ist neu?“. Neueste Version oben.
 
-## 3.3.4
+## 3.3.5
 
 **Behoben: Zielevent-Karten auf dem Handy**
 - Lange Event-Namen werden nicht mehr von den Badges „A/B/C“ und „Garmin“ überdeckt. Der Name bricht sauber um und die Badges stehen direkt hinter dem letzten Wort.
+
+## 3.3.4
+
+**Übersichtlichere Workout-Ansicht**
+- Beim Öffnen einer Einheit stehen nur noch die vier wichtigsten Werte oben: Dauer, Distanz, Ø Herzfrequenz und Pace.
+- Alle anderen Werte (Höhenmeter, Load, Kalorien, Kadenz, Leistung, Laufdynamik, Trainingseffekt usw.) liegen unter „Weitere Werte“ zum Aufklappen.
+- Einheiten ohne Strecke (Kraft, Mobility) zeigen stattdessen Dauer, Herzfrequenz, Load und Kalorien; Indoor-Rad zeigt Dauer, Leistung, Herzfrequenz und Load.
+- Hast du „Weitere Werte“ einmal aufgeklappt, bleibt es beim nächsten Workout offen.
 
 ## 3.3.3
 
