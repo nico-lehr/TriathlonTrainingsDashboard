@@ -193,6 +193,13 @@ function openDetail(w) {
 // aufklappbaren Einträge in der Kalender-Tagesansicht — deshalb Klassen statt
 // fixer IDs für die Chart-Container (renderWorkoutDetailCharts sucht darin
 // jeweils gescoped auf das übergebene Root-Element).
+// Merkt sich, ob "Weitere Werte" zuletzt aufgeklappt war, damit die nächste
+// geöffnete Einheit genauso aussieht (nur für die laufende Sitzung).
+let workoutMoreStatsOpen = false;
+document.addEventListener("toggle", e => {
+  if (e.target && e.target.classList && e.target.classList.contains("wd-more-stats")) workoutMoreStatsOpen = e.target.open;
+}, true);
+
 function buildWorkoutDetailHtml(w) {
   const stream = w.stream;
   // Indoor/virtuell: Distanz und Geschwindigkeit stammen von der Plattform und
@@ -255,7 +262,6 @@ function buildWorkoutDetailHtml(w) {
   const shownCharts = new Set();
   const mi = chart => { shownCharts.add(chart); return metricInsightsHtml(insights.filter(x => x.chart === chart)); };
 
-  const extraStatsHtml = extraStats.map(([l, v]) => `<div class="st"><div class="l">${l}</div><div class="v">${v}</div></div>`).join("");
 
   // Welche Detail-Charts (über HF/Pace hinaus) tatsächlich Sekundendaten
   // haben - nur die werden als Block eingefügt, damit das Modal nicht mit
@@ -271,6 +277,32 @@ function buildWorkoutDetailHtml(w) {
     && !(stream && stream.speed && stream.speed.some(v => v != null));
   const missingRunDynamics = w.sport_raw === "running" && !hasPower && !hasGct && !hasVr;
 
+  // Kennzahl-Kacheln: nur die vier wichtigsten stehen sofort da, der Rest
+  // steckt in einem aufklappbaren Bereich ("Weitere Werte") - sonst wirkt die
+  // Detailansicht mit 15+ Kacheln wie ein Overload. Wichtig = Dauer, Distanz,
+  // Ø HF, Pace; ohne Strecke (Mobility/Kraft) Load + Kalorien statt Distanz/Pace;
+  // Indoor-Rad Leistung statt der virtuellen Distanz/Geschwindigkeit.
+  const tile = (l, v, style = "") => `<div class="st"><div class="l">${l}</div><div class="v"${style ? ` style="${style}"` : ""}>${v}</div></div>`;
+  const tiles = [];
+  const add = (key, l, v, style) => tiles.push({ key, html: tile(l, v, style) });
+  add("dauer", `Dauer${w.moving_time_min ? " / in Bewegung" : ""}`, `${w.duration_min != null ? fmtNum(w.duration_min, 0) + " min" : "–"}${w.moving_time_min ? ` / ${fmtNum(w.moving_time_min, 0)} min` : ""}`);
+  if (!noRoute) add("distanz", `Distanz${indoor ? " (virtuell)" : ""}`, w.distance_km != null ? fmtNum(w.distance_km, 2) + " km" : "–");
+  add("hf", "Ø HF / Max HF", `${w.avg_hr ?? "–"} / ${w.max_hr ?? "–"}`);
+  if (!noRoute) add("pace", indoor ? "Geschwindigkeit (virtuell)" : "Pace / Speed", paceOrSpeed);
+  if (!indoor && !noRoute) add("hm", `Höhenmeter${w.elevation_gain_m == null && effectiveElevationGainM(w) != null ? " (nachgetragen)" : ""}`, effectiveElevationGainM(w) != null ? Math.round(effectiveElevationGainM(w)) + " m" : "–");
+  add("load", "Load", w.training_load != null ? fmtNum(w.training_load, 0) : "–");
+  add("kcal", "Kalorien", w.calories != null ? Math.round(w.calories) + " kcal" : "–");
+  extraStats.forEach(([l, v]) => add(l.startsWith("Ø Leistung") && !l.includes("pro kg") ? "power" : "x", l, v));
+  add("datei", "Datei", escapeHtml(w.file), "font-size:11px; font-weight:500; word-break:break-all;");
+  const priority = noRoute ? ["dauer", "hf", "load", "kcal"]
+    : indoor ? ["dauer", "power", "hf", "load", "distanz", "pace"]
+    : ["dauer", "distanz", "hf", "pace"];
+  const mainKeys = priority.filter(k => tiles.some(t => t.key === k)).slice(0, 4);
+  const mainTiles = mainKeys.map(k => tiles.find(t => t.key === k));
+  const moreTiles = tiles.filter(t => !mainTiles.includes(t));
+  const statTilesHtml = `<div class="modal-stats modal-stats-main">${mainTiles.map(t => t.html).join("")}</div>`
+    + (moreTiles.length ? `<details class="wd-more-stats"${workoutMoreStatsOpen ? " open" : ""}><summary>Weitere Werte <small>${moreTiles.length}</small></summary><div class="modal-stats">${moreTiles.map(t => t.html).join("")}</div></details>` : "");
+
   return `
     <div class="modal-head">
       <span class="sport-dot" style="background:${sportColor(w.sport)}"></span>
@@ -278,17 +310,7 @@ function buildWorkoutDetailHtml(w) {
       <button type="button" class="wd-compare-btn" data-file="${encodeURIComponent(w.file)}" title="Diese Einheit mit anderen vergleichen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5h16M7 16V9M12 16V5M17 16v-4"/></svg><span>Vergleichen</span></button>
     </div>
     <p class="modal-sub">${w._date ? fmtDateFull(w._date) + " · " + w._date.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) + " Uhr" : ""}</p>
-    <div class="modal-stats">
-      <div class="st"><div class="l">Dauer${w.moving_time_min ? " / in Bewegung" : ""}</div><div class="v">${w.duration_min != null ? fmtNum(w.duration_min, 0) + " min" : "–"}${w.moving_time_min ? ` / ${fmtNum(w.moving_time_min, 0)} min` : ""}</div></div>
-      ${noRoute ? "" : `<div class="st"><div class="l">Distanz${indoor ? " (virtuell)" : ""}</div><div class="v">${w.distance_km != null ? fmtNum(w.distance_km, 2) + " km" : "–"}</div></div>`}
-      <div class="st"><div class="l">Ø HF / Max HF</div><div class="v">${w.avg_hr ?? "–"} / ${w.max_hr ?? "–"}</div></div>
-      ${noRoute ? "" : `<div class="st"><div class="l">${indoor ? "Geschwindigkeit (virtuell)" : "Pace / Speed"}</div><div class="v">${paceOrSpeed}</div></div>`}
-      ${indoor || noRoute ? "" : `<div class="st"><div class="l">Höhenmeter${w.elevation_gain_m == null && effectiveElevationGainM(w) != null ? " (nachgetragen)" : ""}</div><div class="v">${effectiveElevationGainM(w) != null ? Math.round(effectiveElevationGainM(w)) + " m" : "–"}</div></div>`}
-      <div class="st"><div class="l">Load</div><div class="v">${w.training_load != null ? fmtNum(w.training_load, 0) : "–"}</div></div>
-      <div class="st"><div class="l">Kalorien</div><div class="v">${w.calories != null ? Math.round(w.calories) + " kcal" : "–"}</div></div>
-      ${extraStatsHtml}
-      <div class="st"><div class="l">Datei</div><div class="v" style="font-size:11px; font-weight:500; word-break:break-all;">${escapeHtml(w.file)}</div></div>
-    </div>
+    ${statTilesHtml}
     <div class="modal-charts">
       <div>
         <h4>Herzfrequenz-Verlauf</h4>
