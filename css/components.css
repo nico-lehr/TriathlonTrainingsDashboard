@@ -795,6 +795,14 @@
 
   .goal-head-left > .goal-name { flex-shrink: 1; min-width: 0; }
 
+  /* Name + A/B/C- + Garmin-Badge als Fließtext: bei langen Namen bricht der
+     Text um und die Badges laufen hinter dem letzten Wort mit, statt den
+     Namen auf schmalen Bildschirmen zu überdecken. */
+  .goal-head-left { flex: 1 1 auto; }
+  .goal-head-left > .goal-title { flex-shrink: 1; min-width: 0; overflow-wrap: anywhere; line-height: 1.35; }
+  .goal-title .goal-priority-badge, .goal-title .goal-garmin-badge { vertical-align: 2px; white-space: nowrap; }
+  .goal-title .goal-priority-badge { margin-left: 0; }
+
   .goal-head-right { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
 
   .goal-head .sport-dot { width: 10px; height: 10px; border-radius: 3px; display: inline-block; margin-right: 8px; }
