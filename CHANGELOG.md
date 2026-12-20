@@ -4,6 +4,14 @@ Jede Version hat hier einen Abschnitt `## <Versionsnummer>` (genau wie in der
 Datei `VERSION`). Der Text darunter erscheint auf GitHub als Release-Text und
 im Dashboard unter „Was ist neu?“. Neueste Version oben.
 
+## 3.3.6
+
+**Neues Dashboard zum Ausprobieren**
+
+- Unter „Mehr → Einstellungen → App“ kannst du „Neues Design“ einschalten. „Graphit“ bleibt der Standard. Schalte die Option aus, um jederzeit zurückzuwechseln. Deine Wahl wird pro Browser gespeichert.
+- Auf der Startseite siehst du die nächste Einheit, deine Erholungswerte und den Wochenplan. Mit den Pfeilen wechselst du die Woche. Ein Tipp auf einen Tag öffnet den Kalender.
+- Auf dem Handy findest du die Navigation am unteren Bildschirmrand. Über das Sonnen- oder Mondsymbol wechselst du zwischen heller und dunkler Ansicht.
+
 ## 3.3.5
 
 **Behoben: Zielevent-Karten auf dem Handy**
