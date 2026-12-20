@@ -20,6 +20,9 @@
 (function () {
   if (/login\.html$/.test(location.pathname)) return;
   var root = document.documentElement;
+  try {
+    if (localStorage.getItem("triathlon_dashboard_design_v1") === "modern") root.classList.add("m-modern");
+  } catch (e) { /* Ohne gespeicherte Wahl bleibt Graphit aktiv. */ }
   root.classList.add("m-boot");
   setTimeout(function () { root.classList.remove("m-boot"); }, 20000);
 })();

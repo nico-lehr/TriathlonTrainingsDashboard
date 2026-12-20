@@ -15,6 +15,7 @@ dieselbe Demo erzeugen.
 Aufruf:  python3 build-demo.py [-o ZIELDATEI]
 """
 import argparse
+import base64
 import json
 import math
 import os
@@ -239,7 +240,16 @@ def inline(html):
         if not os.path.exists(pfad):
             return ""
         with open(pfad, encoding="utf-8") as f:
-            return "<style>\n" + f.read() + "\n</style>"
+            css = f.read()
+        if m.group(1) == "css/m-modern.css":
+            for asset, mime in (("ride.jpg", "image/jpeg"), ("inter.woff2", "font/woff2"), ("manrope.woff2", "font/woff2")):
+                with open(os.path.join(BASE, "css", asset), "rb") as f:
+                    data = base64.b64encode(f.read()).decode("ascii")
+                css = css.replace(f'url("{asset}")', f'url("data:{mime};base64,{data}")')
+            for font in ("inter", "manrope"):
+                with open(os.path.join(BASE, "css", font + "-LICENSE.txt"), encoding="utf-8") as f:
+                    css += "\n/* " + f.read() + " */"
+        return "<style>\n" + css + "\n</style>"
 
     def js_ersetzen(m):
         rel = m.group(1)

@@ -1,12 +1,5 @@
-// Handy-Ansicht "Graphit" (bis 700 px Breite): eigene, kompakte Oberfläche
-// mit den wichtigsten Infos zuerst - nach dem Vorbild von Trainings-Apps wie
-// Whoop. Gleiche Daten und Funktionen wie die normale Ansicht; nur die
-// Darstellung ist anders. Am Computer bleibt alles wie gewohnt.
-//
-// Bereiche: Übersicht · Kalender · Coach · Training (Mobility | Kraft) · Feed (Feed | Challenges) · Mehr.
-// "Mehr" und "Alle Diagramme" öffnen die bisherigen Seiten (Ernährung,
-// Rekorde, Analyse, Einstellungen, Übersicht mit allen Karten).
-// Abschaltbar unter Einstellungen → Konto ("Neue Handy-Ansicht").
+// Dashboard auf Handy und Desktop. Beide Designs nutzen dieselben Daten,
+// Detailansichten und Aktionen. Die optionale Startseite steht in m-modern.js.
 
 const M_QUERY = "(max-width: 700px)";
 const M_RANGES = [[7, "7 Tage"], [30, "30 Tage"], [90, "90 Tage"], [365, "1 Jahr"]];
@@ -19,11 +12,10 @@ const M_SPORT = {
 };
 const M_SPORT_OTHER = { color: "var(--m-muted)", icon: '<circle cx="12" cy="12" r="7"/>' };
 
-const mState = { anim: true, page: "heute", sub: "mobility", planId: null, range: 30, calMonth: null, calWeek: null, classic: null, busy: false,
+const mState = { anim: true, page: "heute", sub: "mobility", planId: null, range: 30, homeWeek: 0, calMonth: null, calWeek: null, classic: null, busy: false,
   coachText: "", coachNote: null };  // coachNote: { loading, reply, hints, error, undo }
 
-// Seit 2.4.30 gibt es nur noch Graphit (die klassische Ansicht liegt im
-// Branch archiv/klassische-ansicht). Ein früher gespeichertes "off" zählt nicht mehr.
+// Die gemeinsame App-Hülle ist in beiden Designs aktiv.
 function mEnabled() {
   return true;
 }
@@ -290,6 +282,15 @@ function mTickSyncLabels() {
   });
 }
 
+function mWeekData(mon) {
+  const weekWorkouts = mAllWorkouts().filter(w => w._date >= mon && w._date < mAddDays(mon, 7));
+  const doneMin = weekWorkouts.reduce((s, w) => s + (w.duration_min || 0), 0);
+  const plannedWeek = (typeof plannedWorkouts !== "undefined" ? plannedWorkouts : []).filter(p => p.date >= localDateStr(mon) && p.date < localDateStr(mAddDays(mon, 7)));
+  const plannedMin = plannedWeek.filter(p => p.status !== "uebersprungen").reduce((s, p) => s + (p.duration_min || 0), 0);
+  const targetMin = Math.max(plannedMin, (Number(athleteProfile.weeklyHours) || 0) * 60) || doneMin || 60;
+  return { weekWorkouts, doneMin, targetMin };
+}
+
 function mRenderHeute() {
   const now = new Date();
   const today = todayStr();
@@ -300,64 +301,9 @@ function mRenderHeute() {
   const doneToday = !!(rec && rec.live) && mAllWorkouts().some(w => !w.is_summary && localDateStr(w._date) === today && (w.duration_min || 0) >= 15);
   const verdict = mVerdict(rec, main && main.intensity === "hart", doneToday);
 
-  // Woche
-  const mon = mMonday(now);
-  const weekWorkouts = mAllWorkouts().filter(w => w._date >= mon && w._date < mAddDays(mon, 7));
-  const doneMin = weekWorkouts.reduce((s, w) => s + (w.duration_min || 0), 0);
-  const plannedWeek = (typeof plannedWorkouts !== "undefined" ? plannedWorkouts : []).filter(p => p.date >= localDateStr(mon) && p.date < localDateStr(mAddDays(mon, 7)));
-  const plannedMin = plannedWeek.filter(p => p.status !== "uebersprungen").reduce((s, p) => s + (p.duration_min || 0), 0);
-  const targetMin = Math.max(plannedMin, (Number(athleteProfile.weeklyHours) || 0) * 60) || doneMin || 60;
-
   // Schlaf
   const sleep = typeof latestWellness === "function" ? latestWellness("sleep_min", 2) : null;
   const deep = typeof latestWellness === "function" ? latestWellness("sleep_deep_min", 2) : null;
-
-  const rings = `<div class="m-rings">
-      <div class="m-ring-col">${mRing(rec ? rec.score / 100 : 0, "var(--m-r1)", rec ? `${rec.score}<span class="m-unit">%</span>` : "–", "Erholung")}
-        <span class="m-ring-sub">${mEsc(mRecoverySub(rec)).replace(/\n/g, "<br>")}</span></div>
-      <div class="m-ring-col">${mRing(doneMin / targetMin, "var(--m-r2)", mNum(doneMin / 60, 1), `von ${mNum(targetMin / 60, 1)} h`)}
-        <span class="m-ring-sub">Woche</span></div>
-      <div class="m-ring-col">${mRing(sleep ? sleep.value / 480 : 0, "var(--m-r3)", sleep ? `${Math.floor(sleep.value / 60)}:${String(Math.round(sleep.value % 60)).padStart(2, "0")}` : "–", "Schlaf")}
-        <span class="m-ring-sub">${deep ? `Tiefschlaf ${Math.floor(deep.value / 60)}:${String(Math.round(deep.value % 60)).padStart(2, "0")}` : "keine Daten"}</span></div>
-    </div>
-    ${mNightValues()}
-    <div class="m-verdict ${verdict.cls}"><i></i>${mEsc(verdict.text)}</div>`;
-
-  // Heute geplant
-  let todayCard;
-  if (main) {
-    const desc = mStepSummary(main) || (main.description || "").split(/[.,\n]/)[0];
-    todayCard = `<div class="m-today">${mIcon(main.sport, "lg")}<div class="m-grow"><div class="m-row-title lg">${mEsc(main.title || main.sport)}${main.duration_min ? ` · ${mDur(main.duration_min)}` : ""}${mSwimBit(main)}</div>
-        <div class="m-row-meta">${main.intensity ? `<span class="m-tag ${main.intensity}">${mEsc(main.intensity)}</span>` : ""}${mEsc(desc).slice(0, 90)}</div></div></div>
-      <div class="m-actions">${mDoneNote(main) ? `<span class="m-done-note">${mEsc(mDoneNote(main))}</span>` : ""}
-        ${main.sport === "Kraft" && typeof plannedToStrengthSession === "function" && plannedToStrengthSession(main) ? `<button type="button" class="m-btn primary" data-m-act="start-strength" data-id="${mEsc(main.id)}">Mitmachen</button>` : ""}
-        <button type="button" class="m-btn ${main.sport === "Kraft" ? "soft" : "primary"}" data-m-act="plan" data-id="${mEsc(main.id)}">${main.sport === "Kraft" ? "Details" : "Ansehen & an Garmin"}</button></div>`;
-  } else {
-    todayCard = `<p class="m-empty">${(athleteProfile.trainingDays || []).length && !(athleteProfile.trainingDays || []).includes(["so", "mo", "di", "mi", "do", "fr", "sa"][now.getDay()]) ? "Heute ist Ruhetag. Genieß ihn." : "Für heute ist nichts geplant."}</p>
-      <div class="m-actions"><button type="button" class="m-btn soft" data-m-page="coach">Plan ansehen</button></div>`;
-  }
-  if (mob) todayCard += `<div class="m-extra"><span>${mEsc(mob.title || "Mobility")} · ${mDur(mob.duration_min || 15)}</span><button type="button" class="m-link" data-m-act="start-mob" data-id="${mEsc(mob.id)}">Starten</button></div>`;
-
-  // Wochenpunkte
-  const trainingDays = athleteProfile.trainingDays || [];
-  const dowKey = ["mo", "di", "mi", "do", "fr", "sa", "so"];
-  const days = [0, 1, 2, 3, 4, 5, 6].map(i => {
-    const d = mAddDays(mon, i);
-    const k = localDateStr(d);
-    const done = mWorkoutsOn(d);
-    const plans = mPlannedOn(k).filter(p => p.status === "geplant");
-    const isToday = k === today;
-    let dot;
-    if (done.length) dot = `<span class="m-dot" style="background:${mSport(done[0].sport).color}">✓</span>`;
-    else if (plans.length) dot = `<span class="m-dot plan" style="border-color:${mSport(plans[0].sport).color};color:${mSport(plans[0].sport).color}">${plans[0].duration_min ? (plans[0].duration_min >= 60 ? `${Math.round(plans[0].duration_min / 60)}h` : `${plans[0].duration_min}′`) : "•"}</span>`;
-    else if (k < today || (trainingDays.length && !trainingDays.includes(dowKey[i]))) dot = `<span class="m-dot rest">–</span>`;
-    else dot = `<span class="m-dot rest"></span>`;
-    return `<button type="button" class="m-day${isToday ? " today" : ""}" data-m-act="cal-day" data-date="${k}">${dot}<span>${mWeekdays[i]}</span></button>`;
-  }).join("");
-  const bySport = { Schwimmen: 0, Rad: 0, Laufen: 0 };
-  weekWorkouts.forEach(w => { const g = sportGroup(w.sport); if (bySport[g] != null) bySport[g] += w.duration_min || 0; });
-  const bar = Object.entries(bySport).map(([s, m]) => `<span style="width:${Math.min(100, (m / targetMin) * 100)}%;background:${mSport(s).color}"></span>`).join("");
-  const legend = Object.entries(bySport).filter(([, m]) => m > 0).map(([s, m]) => `<span><i style="background:${mSport(s).color}"></i>${s} ${mNum(m / 60, 1)}</span>`).join("");
 
   // Form
   const series = mLoadSeries();
@@ -432,19 +378,7 @@ function mRenderHeute() {
     : new Date(p.date + "T12:00:00").toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "short" });
   const nextCard = upcoming.length ? `<section class="m-card m-desk-only"><div class="m-head"><h2>Als Nächstes</h2><button type="button" class="m-link" data-m-page="kalender">Kalender</button></div><div class="m-list">${upcoming.map(p => `<button type="button" class="m-row" data-m-act="plan" data-id="${mEsc(p.id)}">${mIcon(p.sport)}<span class="m-grow"><span class="m-row-title">${mEsc(p.title || p.sport)}</span><span class="m-row-meta">${nextDay(p)}${p.duration_min ? ` · ${mDur(p.duration_min)}` : ""}${mSwimBit(p)}</span></span>${p.intensity ? `<span class="m-tag plan">${mEsc(p.intensity)}</span>` : ""}</button>`).join("")}</div></section>` : "";
 
-  return mHeaderHtml(now.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" }), "Heute", mSyncPill())
-    + mCols3(mGarminKeyCard() + (typeof morningCardHtml === "function" ? morningCardHtml(mEsc) : "")
-    + `<section class="m-card m-hero" aria-label="Dein Zustand heute">${rings}</section>`
-    + mGarminEventsCard()
-    + mPlanCheckCard()
-    + `<section class="m-card"><div class="m-head"><h2>Heute geplant</h2><button type="button" class="m-link" data-m-page="coach">Plan</button></div>${todayCard}</section>`
-    + nextCard,
-    `<section class="m-card"><div class="m-head"><h2>Diese Woche</h2><button type="button" class="m-link" data-m-page="kalender">Kalender</button></div>
-        <div class="m-days">${days}</div>
-        <div class="m-week-num"><span><b>${mNum(doneMin / 60, 1)} h</b> von ${mNum(targetMin / 60, 1)} h</span><span>${weekWorkouts.length} Einheiten</span></div>
-        <div class="m-bar" role="img" aria-label="Stunden je Sportart diese Woche">${bar}</div>${legend ? `<div class="m-legend">${legend}</div>` : ""}</section>`
-    + goalCard + formCard,
-    `<section class="m-card"><div class="m-head"><h2>Letzte ${mEsc(rangeLabel)}</h2><button type="button" class="m-chip" data-m-act="range" aria-label="Zeitraum ändern">${mEsc(rangeLabel)} ▾</button></div>
+  const history = `<section class="m-card"><div class="m-head"><h2>Letzte ${mEsc(rangeLabel)}</h2><button type="button" class="m-chip" data-m-act="range" aria-label="Zeitraum ändern">${mEsc(rangeLabel)} ▾</button></div>
         <div class="m-stats">
           <div class="m-num"><small>Einheiten</small><b>${inRange.length}</b></div>
           <div class="m-num"><small>Zeit</small><b>${mNum(sum(inRange, "duration_min") / 60, 1)} h</b></div>
@@ -454,7 +388,77 @@ function mRenderHeute() {
           <div class="m-num"><small style="color:var(--m-run)">Laufen</small><b>${mNum(km("Laufen"), 0)} km</b></div>
         </div></section>`
     + `<section class="m-card"><div class="m-head"><h2>Letzte Einheiten</h2><button type="button" class="m-link" data-m-classic="overview" data-m-scroll="workouts">Alle</button></div><div class="m-list">${recentHtml}</div></section>`
-    + `<button type="button" class="m-more" data-m-classic="overview">Insights – alle Diagramme und Auswertungen</button>`);
+    + `<button type="button" class="m-more" data-m-classic="overview">Insights – alle Diagramme und Auswertungen</button>`;
+  const notices = mGarminKeyCard();
+  const morning = typeof morningCardHtml === "function" ? morningCardHtml(mEsc) : "";
+  const checks = mGarminEventsCard() + mPlanCheckCard();
+  if (mModernEnabled()) {
+    return mModernHome({ now, rec, verdict, sleep, deep, main, mob, upcoming, notices, morning, checks,
+      formCard, goalCard, history, nextCard });
+  }
+
+  const mon = mMonday(now);
+  const { weekWorkouts, doneMin, targetMin } = mWeekData(mon);
+
+  const rings = `<div class="m-rings">
+      <div class="m-ring-col">${mRing(rec ? rec.score / 100 : 0, "var(--m-r1)", rec ? `${rec.score}<span class="m-unit">%</span>` : "–", "Erholung")}
+        <span class="m-ring-sub">${mEsc(mRecoverySub(rec)).replace(/\n/g, "<br>")}</span></div>
+      <div class="m-ring-col">${mRing(doneMin / targetMin, "var(--m-r2)", mNum(doneMin / 60, 1), `von ${mNum(targetMin / 60, 1)} h`)}
+        <span class="m-ring-sub">Woche</span></div>
+      <div class="m-ring-col">${mRing(sleep ? sleep.value / 480 : 0, "var(--m-r3)", sleep ? `${Math.floor(sleep.value / 60)}:${String(Math.round(sleep.value % 60)).padStart(2, "0")}` : "–", "Schlaf")}
+        <span class="m-ring-sub">${deep ? `Tiefschlaf ${Math.floor(deep.value / 60)}:${String(Math.round(deep.value % 60)).padStart(2, "0")}` : "keine Daten"}</span></div>
+    </div>
+    ${mNightValues()}
+    <div class="m-verdict ${verdict.cls}"><i></i>${mEsc(verdict.text)}</div>`;
+
+  // Heute geplant
+  let todayCard;
+  if (main) {
+    const desc = mStepSummary(main) || (main.description || "").split(/[.,\n]/)[0];
+    todayCard = `<div class="m-today">${mIcon(main.sport, "lg")}<div class="m-grow"><div class="m-row-title lg">${mEsc(main.title || main.sport)}${main.duration_min ? ` · ${mDur(main.duration_min)}` : ""}${mSwimBit(main)}</div>
+        <div class="m-row-meta">${main.intensity ? `<span class="m-tag ${main.intensity}">${mEsc(main.intensity)}</span>` : ""}${mEsc(desc).slice(0, 90)}</div></div></div>
+      <div class="m-actions">${mDoneNote(main) ? `<span class="m-done-note">${mEsc(mDoneNote(main))}</span>` : ""}
+        ${main.sport === "Kraft" && typeof plannedToStrengthSession === "function" && plannedToStrengthSession(main) ? `<button type="button" class="m-btn primary" data-m-act="start-strength" data-id="${mEsc(main.id)}">Mitmachen</button>` : ""}
+        <button type="button" class="m-btn ${main.sport === "Kraft" ? "soft" : "primary"}" data-m-act="plan" data-id="${mEsc(main.id)}">${main.sport === "Kraft" ? "Details" : "Ansehen & an Garmin"}</button></div>`;
+  } else {
+    todayCard = `<p class="m-empty">${(athleteProfile.trainingDays || []).length && !(athleteProfile.trainingDays || []).includes(["so", "mo", "di", "mi", "do", "fr", "sa"][now.getDay()]) ? "Heute ist Ruhetag. Genieß ihn." : "Für heute ist nichts geplant."}</p>
+      <div class="m-actions"><button type="button" class="m-btn soft" data-m-page="coach">Plan ansehen</button></div>`;
+  }
+  if (mob) todayCard += `<div class="m-extra"><span>${mEsc(mob.title || "Mobility")} · ${mDur(mob.duration_min || 15)}</span><button type="button" class="m-link" data-m-act="start-mob" data-id="${mEsc(mob.id)}">Starten</button></div>`;
+
+  // Wochenpunkte
+  const trainingDays = athleteProfile.trainingDays || [];
+  const dowKey = ["mo", "di", "mi", "do", "fr", "sa", "so"];
+  const days = [0, 1, 2, 3, 4, 5, 6].map(i => {
+    const d = mAddDays(mon, i);
+    const k = localDateStr(d);
+    const done = mWorkoutsOn(d);
+    const plans = mPlannedOn(k).filter(p => p.status === "geplant");
+    const isToday = k === today;
+    let dot;
+    if (done.length) dot = `<span class="m-dot" style="background:${mSport(done[0].sport).color}">✓</span>`;
+    else if (plans.length) dot = `<span class="m-dot plan" style="border-color:${mSport(plans[0].sport).color};color:${mSport(plans[0].sport).color}">${plans[0].duration_min ? (plans[0].duration_min >= 60 ? `${Math.round(plans[0].duration_min / 60)}h` : `${plans[0].duration_min}′`) : "•"}</span>`;
+    else if (k < today || (trainingDays.length && !trainingDays.includes(dowKey[i]))) dot = `<span class="m-dot rest">–</span>`;
+    else dot = `<span class="m-dot rest"></span>`;
+    return `<button type="button" class="m-day${isToday ? " today" : ""}" data-m-act="cal-day" data-date="${k}">${dot}<span>${mWeekdays[i]}</span></button>`;
+  }).join("");
+  const bySport = { Schwimmen: 0, Rad: 0, Laufen: 0 };
+  weekWorkouts.forEach(w => { const g = sportGroup(w.sport); if (bySport[g] != null) bySport[g] += w.duration_min || 0; });
+  const bar = Object.entries(bySport).map(([s, m]) => `<span style="width:${Math.min(100, (m / targetMin) * 100)}%;background:${mSport(s).color}"></span>`).join("");
+  const legend = Object.entries(bySport).filter(([, m]) => m > 0).map(([s, m]) => `<span><i style="background:${mSport(s).color}"></i>${s} ${mNum(m / 60, 1)}</span>`).join("");
+
+  return mHeaderHtml(now.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" }), "Heute", mSyncPill())
+    + mCols3(notices + morning
+    + `<section class="m-card m-hero" aria-label="Dein Zustand heute">${rings}</section>`
+    + checks
+    + `<section class="m-card"><div class="m-head"><h2>Heute geplant</h2><button type="button" class="m-link" data-m-page="coach">Plan</button></div>${todayCard}</section>`
+    + nextCard,
+    `<section class="m-card"><div class="m-head"><h2>Diese Woche</h2><button type="button" class="m-link" data-m-page="kalender">Kalender</button></div>
+        <div class="m-days">${days}</div>
+        <div class="m-week-num"><span><b>${mNum(doneMin / 60, 1)} h</b> von ${mNum(targetMin / 60, 1)} h</span><span>${weekWorkouts.length} Einheiten</span></div>
+        <div class="m-bar" role="img" aria-label="Stunden je Sportart diese Woche">${bar}</div>${legend ? `<div class="m-legend">${legend}</div>` : ""}</section>`
+    + goalCard + formCard,
+    history);
 }
 
 // Schwimmeinheiten: Meter statt Tempo (" · 1.800 m").
@@ -747,7 +751,11 @@ function mThemeColor(active) {
     meta.id = "m-theme-color";
     document.head.appendChild(meta);
   }
-  if (meta) { if (active) meta.content = "#0c0d0f"; else meta.remove(); }
+  if (active) {
+    meta.content = mModernEnabled() ? getComputedStyle(document.body).getPropertyValue("--m-surface").trim() : "#0c0d0f";
+  } else if (meta) {
+    meta.remove();
+  }
   // Die festen hell/dunkel-Einträge würden sonst Vorrang haben.
   document.querySelectorAll('meta[name="theme-color"][media]').forEach(m => {
     if (active) { if (!m.dataset.mMedia) m.dataset.mMedia = m.media; m.media = "not all"; }
@@ -761,6 +769,7 @@ function renderMApp() {
   const active = mActive();
   document.body.classList.toggle("m-graphit", active);
   document.documentElement.classList.toggle("m-graphit-root", active);
+  mModernToolbar(host);
   mThemeColor(active);
   document.body.classList.toggle("m-classic", active && !!mState.classic);
   document.documentElement.classList.remove("m-boot"); // Ladeschirm weg (js/theme-init.js)
@@ -828,6 +837,7 @@ function mCountUp(root) {
 
 // Markierung des aktiven Bereichs gleitet zum gewählten Knopf (oben bzw. in der Seitenleiste).
 function mMoveTabIndicator() {
+  if (mModernEnabled()) return;
   const nav = document.getElementById("m-tabs");
   const ind = document.getElementById("m-tab-ind");
   if (!nav || !ind) return;
@@ -848,6 +858,7 @@ function mShow(page) {
     if (page === "kalender" && !mState.calPicked) { mState.calWeek = null; mState.calMonth = null; } // Kalender öffnet immer ab heute
   }
   mState.calPicked = false;
+  if (page === "heute") mState.homeWeek = 0;
   mState.page = page;
   mState.classic = null;
   renderMApp();
@@ -888,6 +899,21 @@ async function mAction(btn) {
   const id = btn.dataset.id;
   if (M_TRACK_ACTS[act] && typeof mTrack === "function") mTrack("feature", M_TRACK_ACTS[act]);
   if (typeof mCalAction === "function" && mCalAction(btn)) return;
+  if (act === "design-theme") {
+    themeToggleBtn.click();
+    renderMApp();
+    document.querySelector(".md-toolbar [data-m-act=design-theme]")?.focus({ preventScroll: true });
+    return;
+  }
+  if (act === "home-week") {
+    mState.homeWeek = Number(btn.dataset.week);
+    const direction = btn.getAttribute("aria-label");
+    renderMApp();
+    const arrows = document.querySelectorAll(".md-week-nav button");
+    const focus = [...arrows].find(b => b.getAttribute("aria-label") === direction) || arrows[0];
+    focus?.focus({ preventScroll: true });
+    return;
+  }
   if (act === "adm-days") { mAdmin.days = Number(btn.dataset.days) || 30; mLoadAdminStats(true); renderMApp(); return; }
   if (act === "adm-reload") { mLoadAdminStats(true); renderMApp(); return; }
   if (act === "plan" && id) {
@@ -1359,7 +1385,7 @@ function initMApp() {
   // Ernährung vorerst gesperrt: Inhalt unbedienbar (auch per Tastatur), nur der Hinweis bleibt.
   document.querySelectorAll("#view-nutrition .nutri-legacy.is-soon > :not(.soon-lock)").forEach(el => { el.inert = true; el.setAttribute("aria-hidden", "true"); });
   host.addEventListener("click", e => {
-    if (e.target.closest("#m-tabs") && typeof closeDetail === "function") closeDetail(); // Training-Seite schließen
+    if (e.target.closest("#m-tabs, .md-toolbar") && typeof closeDetail === "function") closeDetail(); // Training-Seite schließen
     const tab = e.target.closest("[data-m-page]");
     if (tab) { mShow(tab.dataset.mPage); return; }
     const sub = e.target.closest("[data-m-sub]");
@@ -1395,6 +1421,9 @@ function initMApp() {
   if (typeof onGarminState === "function") onGarminState(() => mScheduleRender());
   setInterval(mTickSyncLabels, 60000);
   mInitPullToRefresh();
+  if (window.matchMedia) window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
+    if (mModernEnabled()) renderMApp();
+  });
   if (window.matchMedia) window.matchMedia(M_QUERY).addEventListener("change", () => renderMApp());
   window.addEventListener("resize", () => mMoveTabIndicator());
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => mMoveTabIndicator());

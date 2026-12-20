@@ -122,6 +122,11 @@ function renderSettingsHub() {
       ${shRow("kalender", "Kalender & Wetter")}
     </div></div>
     <div class="sh-group"><h3>App</h3><div class="sh-list">
+      <label class="sh-row">
+        <span class="sh-ic" style="--c:#427edc"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 10h18M14 10v10"/></svg></span>
+        <span class="sh-label">Neues Design<small>Ausschalten, um zu „Graphit“ zurückzukehren. Gilt für diesen Browser.</small></span>
+        <input type="checkbox" class="switch" id="sh-modern" role="switch" ${mModernEnabled() ? "checked" : ""}>
+      </label>
       ${shRow("mitteilungen", "Mitteilungen")}
       ${shRow("updates", "Programm-Updates")}
       ${invite && !invite.hidden ? shRow("einladen", "Freunde einladen") : ""}
@@ -176,6 +181,16 @@ function settingsPanelBack() {
 function initSettingsHub() {
   const hub = document.getElementById("settings-hub");
   if (!hub) return;
+  hub.addEventListener("change", e => {
+    if (e.target.id !== "sh-modern") return;
+    const enabled = e.target.checked;
+    document.documentElement.classList.toggle("m-modern", enabled);
+    try {
+      localStorage.setItem("triathlon_dashboard_design_v1", enabled ? "modern" : "graphit");
+    } catch (err) { /* Bei gesperrtem Speicher gilt die Wahl bis zum Neuladen. */ }
+    renderMApp();
+    e.target.scrollIntoView({ block: "nearest" });
+  });
   hub.addEventListener("click", e => {
     const row = e.target.closest("[data-sh-open]");
     if (row) { openSettingsPanel(row.dataset.shOpen); return; }

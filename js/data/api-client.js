@@ -128,7 +128,7 @@ async function stopPushOnThisDevice() {
 }
 
 // Abmelden: alles Persoenliche aus diesem Browser entfernen (Token, KI-Schluessel,
-// Einstellungen) - nur das gewaehlte Hell/Dunkel-Design bleibt.
+// Einstellungen) - nur die Darstellung auf diesem Gerät bleibt.
 // logout({ everywhere: true }): vorher auf dem Server ALLE Anmeldungen dieser
 // Person beenden (alle Geraete, POST auth/logout-all). Schlaegt das fehl,
 // bleibt man angemeldet und bekommt den Fehler.
@@ -143,9 +143,11 @@ async function logout(opts) {
   let theme = null;
   try {
     theme = localStorage.getItem("triathlon_dashboard_theme_v1");
+    const design = localStorage.getItem("triathlon_dashboard_design_v1");
     localStorage.clear();
     sessionStorage.clear();
     if (theme) localStorage.setItem("triathlon_dashboard_theme_v1", theme);
+    if (design === "modern") localStorage.setItem("triathlon_dashboard_design_v1", design);
   } catch (e) { /* ignorieren */ }
   goToLogin();
 }
