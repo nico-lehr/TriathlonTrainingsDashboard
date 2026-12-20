@@ -34,6 +34,7 @@ function makeApp({ night, base = {}, plan = [], store = {}, ai = null } = {}) {
     calls: [],
   });
   if (ai) ctx.callAiText = async (prompt, o) => { ctx.calls.push({ prompt, o }); return ai; };
+  vm.runInContext(fs.readFileSync(path.join(ROOT, "js/analytics/plan-rules.js"), "utf8"), ctx);
   vm.runInContext(fs.readFileSync(path.join(ROOT, "js/components/morning-report.js"), "utf8"), ctx);
   ctx.saved = saved;
   return ctx;
@@ -76,4 +77,15 @@ test("KI wird je Datenstand nur einmal gefragt, höchstens zweimal am Tag", asyn
   plan[0].duration_min = 30;
   await app.ensureMorningText();
   assert.strictEqual(app.calls.length, 2);
+});
+
+test("Verletzung hat Vorrang vor gespeicherter Empfehlung und neuem KI-Aufruf", async () => {
+  const app = makeApp({ night: NIGHT, base: BASE, ai: "Jetzt trainieren" });
+  app.morningSave({ day: app.todayStr(), text: "Jetzt trainieren" });
+  app.recoveryCheck = { date: app.todayStr(), injury: "yes" };
+  await app.ensureMorningText();
+  assert.strictEqual(app.calls.length, 0);
+  const html = app.morningCardHtml(String);
+  assert.match(html, /Verletzung.*Ruhetag/);
+  assert.doesNotMatch(html, /Jetzt trainieren/);
 });

@@ -129,7 +129,7 @@ function morningVisible(now = new Date()) {
 }
 
 async function ensureMorningText() {
-  if (morningAiRunning || typeof callAiText !== "function" || !morningVisible()) return;
+  if (planInjuryToday() || morningAiRunning || typeof callAiText !== "function" || !morningVisible()) return;
   if (typeof userIsActive === "function" && !userIsActive()) return; // keiner da: kein KI-Text (kommt beim Zurückkommen)
   // Läuft gerade der Plan-Check, kommt der Aufruf danach noch einmal (plan-check.js)
   if (typeof planCheckRunning !== "undefined" && planCheckRunning) return;
@@ -204,7 +204,7 @@ function morningCardHtml(esc) {
     return `<div class="m-mr-tile ${v.cls}"><small>${esc(v.label)}</small><b>${esc(num)}${unit ? `<i>${esc(unit)}</i>` : ""}</b>${v.sub ? `<span>${esc(v.sub)}</span>` : ""}</div>`;
   }).join("");
   const text = st.day === key && st.text ? st.text : null;
-  const say = text ? esc(text) : morningAiRunning ? `<span class="m-mr-wait">Dein Coach schreibt …</span>` : esc(morningRuleText(plan));
+  const say = planInjuryToday() ? esc(PLAN_INJURY_MESSAGE) : text ? esc(text) : morningAiRunning ? `<span class="m-mr-wait">Dein Coach schreibt …</span>` : esc(morningRuleText(plan));
   setTimeout(markMorningSeen, 0);
   return `<section class="m-card m-morning" id="m-morning"><div class="m-head"><h2>Guten Morgen</h2><small class="m-mr-date">${esc(new Date().toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" }))}</small></div>
       <div class="m-mr-tiles">${tiles}</div>

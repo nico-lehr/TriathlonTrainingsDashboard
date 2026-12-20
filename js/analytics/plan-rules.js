@@ -459,6 +459,12 @@ function checkPlanVolume(ctx) {
 
 // Gründe, warum die nächste Einheit nur locker sein darf. Nur der
 // Erholungs-Check von heute zählt (er wird täglich zurückgesetzt, health.js).
+function planInjuryToday() {
+  return typeof recoveryCheck !== "undefined" && recoveryCheck?.date === todayStr() && recoveryCheck.injury === "yes";
+}
+
+const PLAN_INJURY_MESSAGE = "Verletzung gemeldet. Heute ist Ruhetag. Der Plan-Check hält den Tag frei.";
+
 function planRecoveryGate(acwr, recovery, todayKey) {
   const reasons = [];
   if (acwr != null && acwr > PLAN_ACWR_LIMIT) reasons.push(`deine Belastung ist zuletzt stark gestiegen (ACWR ${fmtNum(acwr, 2)}, ab ${fmtNum(PLAN_ACWR_LIMIT, 1)} steigt das Verletzungsrisiko)`);
@@ -497,6 +503,14 @@ function planWellnessSigns(wellness, todayKey) {
 function checkPlanReadiness(ctx, gate, wellness) {
   const day = ctx.open[0].date;
   const planned = planDaySessions(ctx, day).filter(s => s.planned);
+  if (gate.injury && day === ctx.todayKey) {
+    const blocked = planned.filter(s => s.sport !== "Mobility");
+    return blocked.map(s => ({
+      rule: "recovery", severity: "block", date: day, workoutId: s.id,
+      text: PLAN_INJURY_MESSAGE,
+      suggestion: { text: "Heute als Ruhetag freihalten.", action: "make_rest_day", date: day, workoutIds: planned.map(p => p.id) },
+    }));
+  }
   const targets = planned.filter(s => !planIsEasy(s));
   if (gate.reasons.length) {
     return targets.map(s => ({

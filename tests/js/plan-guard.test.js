@@ -240,3 +240,36 @@ test("Auffüllen: Woche schon nah am Ziel, Schwimmen, gewünschte und ältere Ei
   const res = topUp(keep, { mutable: keep.slice(0, 2).map(p => p.id).concat(keep[3].id) });
   assert.deepStrictEqual(res.changes, [], "Schwimmen, gewünscht, nicht neu, hart: nichts verlängert");
 });
+
+test("Vormittags bleibt der Verletzungstag auch nach Auffüllen und erneutem Plan-Check frei", async () => {
+  const ctx = vm.createContext({
+    Date: class extends Date {
+      constructor(...args) { super(...(args.length ? args : [TODAY_MS])); }
+      static now() { return TODAY_MS; }
+    },
+    DATA: [], window: {}, athleteProfile: { trainingDays: ["mo"], weeklyHours: 8, typicalSessionMin: 45 },
+    recoveryCheck: { date: TODAY, injury: "yes" }, goals: [GOAL], getPrimaryGoal: () => GOAL,
+    setTimeout: () => 0, clearTimeout() {}, storeGet: () => null, storeSet() {},
+    PLAN_ALLOWED_SPORTS: ["Schwimmen", "Rad", "Laufen", "Kraft", "Mobility"],
+    input: pw(TODAY, "Rad", 60, "hart"), console,
+  });
+  for (const f of [...SCRIPTS, "js/analytics/plan-adherence.js", "js/analytics/risk-check.js", "js/components/plan-check.js"]) {
+    vm.runInContext(fs.readFileSync(path.join(ROOT, f), "utf8"), ctx, { filename: f });
+  }
+  const evaluate = code => vm.runInContext(code, ctx);
+  evaluate("plannedWorkouts = [input]; planWellnessInput = () => null");
+  assert.strictEqual(ctx.computeCurrentRiskStatus().critical[0].key, "injury");
+  const entry = await ctx.runPlanCheck({ force: true });
+  assert.ok(entry);
+  assert.strictEqual(ctx.undoPlanCheck(entry.id), false);
+  await ctx.runPlanCheck({ force: true });
+  assert.strictEqual(evaluate("plannedWorkouts.filter(p => p.date === todayStr()).length"), 0);
+  assert.strictEqual(ctx.planCheckFill([], GOAL, TODAY, TODAY).added.length, 0);
+  ctx.recoveryCheck.injury = "no";
+  assert.strictEqual(ctx.planCheckFill([], GOAL, TODAY, TODAY).added.length, 1);
+  assert.strictEqual(ctx.undoPlanCheck(entry.id), true);
+  ctx.recoveryCheck.injury = "yes";
+  ctx.getPrimaryGoal = () => null;
+  await ctx.runPlanCheck({ force: true });
+  assert.strictEqual(evaluate("plannedWorkouts.filter(p => p.date === todayStr()).length"), 0);
+});

@@ -9,7 +9,10 @@
 // bleibt es bei dieser einen, kostenlosen Berechnung.
 function computeCurrentRiskStatus() {
   const series = computeLoadSeries();
-  if (!series || !series.length) return null;
+  const injured = planInjuryToday();
+  if (!series || !series.length) return injured
+    ? { acwr: null, acwrStatus: null, tsb: null, tsbStatus: null, monotony: null, monoStatus: null, critical: [{ key: "injury", text: PLAN_INJURY_MESSAGE }] }
+    : null;
   const last = series[series.length - 1];
   const acwr = last.ctl > 0.5 ? last.atl / last.ctl : null;
   const acwrStatus = acwrStatusLabel(acwr);
@@ -26,7 +29,7 @@ function computeCurrentRiskStatus() {
 
   // Heutiger Erholungs-Check (js/data/health.js) - eine gemeldete Verletzung
   // ist immer kritisch, unabhängig von den PMC-Werten oben.
-  if (typeof recoveryCheck !== "undefined" && recoveryCheck && recoveryCheck.date === todayStr() && recoveryCheck.injury === "yes") {
+  if (injured) {
     critical.push({ key: "injury", text: `Erholungs-Check heute: Verletzung gemeldet${recoveryCheck.injuryNote ? " (" + recoveryCheck.injuryNote + ")" : ""}` });
   }
 

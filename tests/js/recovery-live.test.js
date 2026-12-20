@@ -15,7 +15,7 @@ const app = vm.createContext({
   window: {}, document: doc, setTimeout: () => 0, clearTimeout: () => {}, console, Math, JSON, Date, Promise,
   apiCall: async () => ({ data: null }), escapeHtml: s => String(s),
 });
-["js/utils/dates.js", "js/utils/formatting.js", "js/data/garmin-wellness.js", "js/components/m-app.js"].forEach(f =>
+["js/utils/dates.js", "js/utils/formatting.js", "js/data/garmin-wellness.js", "js/analytics/plan-rules.js", "js/components/m-app.js"].forEach(f =>
   vm.runInContext(fs.readFileSync(path.join(ROOT, f), "utf8"), app, { filename: f }));
 const run = code => JSON.parse(JSON.stringify(vm.runInContext(code, app) ?? null));
 const today = run("wellnessDateKey(new Date())");
@@ -37,4 +37,14 @@ test("Nach dem Training: Hinweis aufs Erholen statt aufs Training", () => {
   const rec = { score: 55, signs: [], live: { ready: 41 } };
   assert.match(run(`mVerdict(${JSON.stringify(rec)}, true, true).text`), /erledigt – jetzt erholen/);
   assert.match(run(`mVerdict(${JSON.stringify(rec)}, true, false).text`), /Mittel erholt/);
+});
+
+test("Verletzung geht auch bei voller Batterie vor, am Folgetag gilt die Meldung nicht mehr", () => {
+  setDaily({ [today]: { readiness_now: 100, body_battery_now: 100 } });
+  app.recoveryCheck = { date: today, injury: "yes" };
+  assert.strictEqual(run("mVerdict(mRecovery(), true).cls"), "bad");
+  assert.match(run("mVerdict(null, false).text"), /Ruhetag/);
+  app.recoveryCheck.date = "2000-01-01";
+  assert.strictEqual(run("mVerdict(mRecovery(), true).cls"), "good");
+  app.recoveryCheck = {};
 });

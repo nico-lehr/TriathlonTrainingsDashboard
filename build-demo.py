@@ -242,7 +242,9 @@ def inline(html):
         with open(pfad, encoding="utf-8") as f:
             css = f.read()
         if m.group(1) == "css/m-modern.css":
-            for asset, mime in (("ride.jpg", "image/jpeg"), ("inter.woff2", "font/woff2"), ("manrope.woff2", "font/woff2")):
+            photos = re.findall(r'url\("([a-z-]+\.jpg)"\)', css)
+            assets = [(name, "image/jpeg") for name in set(photos)]
+            for asset, mime in assets + [("inter.woff2", "font/woff2"), ("manrope.woff2", "font/woff2")]:
                 with open(os.path.join(BASE, "css", asset), "rb") as f:
                     data = base64.b64encode(f.read()).decode("ascii")
                 css = css.replace(f'url("{asset}")', f'url("data:{mime};base64,{data}")')

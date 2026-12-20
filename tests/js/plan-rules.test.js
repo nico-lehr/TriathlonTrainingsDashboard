@@ -335,6 +335,7 @@ test("Regel 5: Verletzung -> block mit Ruhetag-Vorschlag, nur heutiger Check zä
   assert.strictEqual(v.length, 1); // die lockere Mobility-Einheit ist erlaubt
   assert.strictEqual(v[0].severity, "block");
   assert.match(v[0].text, /Verletzung/);
+  assert.strictEqual(byRule(validate([pw(day(0), "Rad", 30, "leicht")], { recovery: injured }), "recovery")[0].severity, "block");
   assert.strictEqual(v[0].suggestion.action, "make_rest_day");
   assert.strictEqual(v[0].suggestion.date, day(0));
   assert.deepStrictEqual(v[0].suggestion.workoutIds, [plan[0].id, plan[1].id]);

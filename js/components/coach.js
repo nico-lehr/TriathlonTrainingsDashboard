@@ -14,6 +14,7 @@ function renderCoachSummary() {
   // Die "Grundlage" der Empfehlungs-Karte hängt an denselben Daten (Form,
   // Plan, Erholung) - deshalb hier mit auffrischen, wie renderPerformanceSummary.
   if (typeof renderOutlook === "function") renderOutlook();
+  if (typeof renderRiskAdjustBanner === "function") renderRiskAdjustBanner();
   if (typeof renderRaceCountdown === "function") renderRaceCountdown(); // Wettkampf-Countdown hängt an Ziel + Plan
 
   const chips = [];
@@ -51,7 +52,9 @@ function renderCoachSummary() {
 
   // Nächste geplante Einheit für dieses Hauptevent (dieselbe Quelle wie die
   // Trainingsplan-Kachel weiter unten).
-  if (goal && typeof plannedWorkoutsForGoal === "function") {
+  if (planInjuryToday()) {
+    chips.push({ label: "Heute", value: "Ruhetag", sub: "Verletzung gemeldet" });
+  } else if (goal && typeof plannedWorkoutsForGoal === "function") {
     const todayKey = todayStr();
     const upcoming = plannedWorkoutsForGoal(goal.id).filter(p => p.date >= todayKey).sort((a, b) => a.date.localeCompare(b.date));
     if (upcoming.length) {
@@ -112,6 +115,10 @@ function renderPerformanceSummary() {
 function renderOutlook() {
   const host = document.getElementById("coach-outlook-body");
   if (!host) return;
+  if (planInjuryToday()) {
+    host.textContent = PLAN_INJURY_MESSAGE;
+    return;
+  }
   const r = outlook.result;
   const facts = (r && outlook.facts) || buildOutlookFacts();
   const btnLabel = outlook.loading ? "Analysiere …" : (r ? "Neu einschätzen" : "Empfehlungen abrufen");

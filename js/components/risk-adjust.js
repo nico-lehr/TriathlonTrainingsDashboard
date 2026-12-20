@@ -29,7 +29,7 @@ async function checkTrainingRiskAdjustment() {
   localStorage.setItem(RISK_CHECK_LAST_KEY, todayKey);
 
   const status = computeCurrentRiskStatus();
-  if (!status || !status.critical.length) return; // alles im grünen Bereich - keine KI-Anfrage nötig
+  if (planInjuryToday() || !status || !status.critical.length) return; // alles im grünen Bereich - keine KI-Anfrage nötig
 
   const tomorrowKey = localDateStr(new Date(Date.now() + 86400000));
   const pw = plannedWorkouts.find(p =>
@@ -59,7 +59,7 @@ function renderRiskAdjustBanner() {
   const el = document.getElementById("risk-adjust-banner");
   if (!el) return;
   const { pw, suggestion, reasons, loading, error } = riskAdjustState;
-  if (!pw || (!loading && !suggestion && !error)) { el.hidden = true; return; }
+  if (planInjuryToday() || !pw || (!loading && !suggestion && !error)) { el.hidden = true; return; }
 
   const dayLabel = pw.date === todayStr() ? "heute" : "morgen";
   el.hidden = false;

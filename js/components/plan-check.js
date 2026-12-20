@@ -66,8 +66,11 @@ const planCheckDays = (a, b) => Math.round((new Date(b + "T00:00:00") - new Date
 
 // Gemeinsame Optionen für planGuardFill - auch für generateTrainingPlan().
 function planCheckFillOptions(goal, from, to) {
+  // Tagesgebundene Sperre. Keine dauerhafte Markierung nach einer Korrektur.
+  const todayKey = todayStr();
+  if (planInjuryToday() && from <= todayKey) from = planShiftDay(todayKey, 1);
   return {
-    from, to, todayKey: todayStr(), today: new Date(), profile: athleteProfile || {}, freeDays: planCheckFreeDays(), goal,
+    from, to, todayKey, today: new Date(), profile: athleteProfile || {}, freeDays: planCheckFreeDays(), goal,
     defaults: { goalId: goal ? goal.id : null }, validate: list => planRuleViolations(list),
   };
 }
@@ -186,10 +189,14 @@ function planCheckCommit(before, after, { tier, reasons = {}, note = null, fixed
 
 // Rückgängig: alter Stand der geänderten Einheiten zurück, neu eingeplante
 // raus. Danach fasst der Check diese Einheiten/Tage heute nicht erneut an.
+function planCheckUndoBlocked(entry) {
+  return planInjuryToday() && entry.restore.some(p => p.date === todayStr() && p.status === "geplant" && p.sport !== "Mobility");
+}
+
 function undoPlanCheck(entryId) {
   const st = planCheckLoad();
   const entry = (st.log || []).find(e => e.id === entryId);
-  if (!entry || entry.undone) return false;
+  if (!entry || entry.undone || planCheckUndoBlocked(entry)) return false;
   const restoreIds = new Set(entry.restore.map(p => p.id));
   const added = new Set(entry.addedIds);
   const kept = plannedWorkouts.filter(p => !added.has(p.id) && !restoreIds.has(p.id));
@@ -237,7 +244,7 @@ async function runPlanCheck({ force = false } = {}) {
   // (onUserBack in initPlanCheck) - spart die KI-Rückfrage des Tages-Checks.
   if (!force && typeof userIsActive === "function" && !userIsActive()) return null;
   const goal = typeof getPrimaryGoal === "function" ? getPrimaryGoal() : null;
-  if (!goal) return null;
+  if (!goal && !planInjuryToday()) return null;
   planCheckRunning = true;
   try {
     const st = planCheckLoad();
@@ -249,7 +256,7 @@ async function runPlanCheck({ force = false } = {}) {
     // Leistungstests (js/analytics/perf-tests.js): ein Test, der zu früh kommt
     // (letzter Test noch keine 8 Wochen her) oder doppelt im Plan steht, wird
     // bei jedem Lauf zu einer normalen Einheit - auch außerhalb des Takts.
-    const testFix = typeof perfTestsFixPlan === "function"
+    const testFix = goal && typeof perfTestsFixPlan === "function"
       ? perfTestsFixPlan(plannedWorkouts, { history: DATA || [], profile: athleteProfile, todayKey, skipIds: Object.values(st.skip || {}).flat() }) : { list: plannedWorkouts, changes: [] };
     if (!due.near && !due.mid && !due.far && !testFix.changes.length) return null;
 
@@ -259,19 +266,32 @@ async function runPlanCheck({ force = false } = {}) {
     const fixed = [];
     const fmtDay = d => new Date(d + "T12:00:00").toLocaleDateString("de-DE", { day: "numeric", month: "numeric" });
     testFix.changes.forEach(c => { reasons[c.id] = `Test erst 8 Wochen nach dem letzten (${fmtDay(c.last)}) sinnvoll`; });
-    const fix = (l, s) => applyPlanSuggestion(l, s, { goalId: goal.id, source: "guard" });
-    const validate = l => planRuleViolations(l);
+    const fix = (l, s) => {
+      if (signals.gate.injury && (s?.toDate === todayKey || (s?.action === "add_easy_session" && s.date === todayKey))) return null;
+      return applyPlanSuggestion(l, s, { goalId: goal.id, source: "guard" });
+    };
+    const completedToday = new Set();
+    const validate = l => planRuleViolations(l).filter(v => !(v.rule === "recovery" && completedToday.has(v.workoutId)));
 
-    if (due.near) {
+    if (due.near || signals.gate.injury) {
       // Was heute schon trainiert wurde - auch kürzer oder als andere
       // Sportart (js/analytics/plan-adherence.js) -, nicht mehr anfassen
       const todayPlans = list.filter(p => p.date === todayKey);
       const todayOuts = typeof planOutcomes === "function" ? planOutcomes(todayPlans, DATA || [], todayKey) : new Map();
       const doneSports = new Set((DATA || []).filter(w => w._date && localDateStr(w._date) === todayKey).map(w => typeof sportGroup === "function" ? sportGroup(w.sport) : w.sport));
-      const doneIds = todayPlans.filter(p => doneSports.has(p.sport) || (typeof planOutcomeDone === "function" && planOutcomeDone(todayOuts.get(p)))).map(p => p.id);
-      const r = planGuardReadiness(list, { todayKey, gate: signals.gate, signs: signals.signs, strain: signals.strain, skipIds: [...(st.skip[todayKey] || []), ...doneIds] });
+      const doneIds = todayPlans.filter(p => (!signals.gate.injury && doneSports.has(p.sport)) || (typeof planOutcomeDone === "function" && planOutcomeDone(todayOuts.get(p)))).map(p => p.id);
+      if (signals.gate.injury) doneIds.forEach(id => completedToday.add(id));
+      const r = planGuardReadiness(list, { todayKey, gate: signals.gate, signs: signals.signs, strain: signals.strain, skipIds: signals.gate.injury ? doneIds : [...(st.skip[todayKey] || []), ...doneIds] });
       r.changes.forEach(c => { reasons[c.id] = c.reason; });
       list = r.list;
+      // Ohne Trainingsziel nur die heutige Sperre anwenden.
+      if (!goal) {
+        const removed = new Set(r.changes.filter(c => c.kind === "rest").map(c => c.id));
+        const kept = before.filter(p => !removed.has(p.id));
+        const entry = planCheckCommit(before, kept, { tier: "near", reasons });
+        if (entry) planCheckRerender();
+        return entry;
+      }
       const f = planGuardAutofix(list, { from: todayKey, to: tomorrow, validate, fix });
       list = f.list; fixed.push(...f.fixed);
       list = planCheckFill(list, goal, todayKey, tomorrow).list;
@@ -298,7 +318,10 @@ async function runPlanCheck({ force = false } = {}) {
     planCheckSave();
     if (entry) planCheckRerender();
 
-    if (due.near) await planCheckAi(goal, signals, entry, { force });
+    if (due.near && !signals.gate.injury) {
+      await planCheckAi(goal, signals, entry, { force });
+      if (planInjuryToday()) schedulePlanCheck(0);
+    }
     return planCheckLoad().log[0] || null;
   } catch (e) {
     console.warn("Plan-Check fehlgeschlagen:", e);
@@ -409,6 +432,7 @@ async function planCheckAi(goal, signals, guardEntry, { force = false } = {}) {
     planCheckSave();
     return; // KI nicht erreichbar: die festen Regeln haben schon gegriffen
   }
+  if (planInjuryToday()) return;
   const clean = t => (typeof keepPromptNumbers === "function" ? keepPromptNumbers(String(t || ""), prompt) : String(t || "")).slice(0, 400);
   const before = plannedWorkouts;
   let list = before.slice();

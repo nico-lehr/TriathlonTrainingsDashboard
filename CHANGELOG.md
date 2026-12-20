@@ -4,6 +4,18 @@ Jede Version hat hier einen Abschnitt `## <Versionsnummer>` (genau wie in der
 Datei `VERSION`). Der Text darunter erscheint auf GitHub als Release-Text und
 im Dashboard unter „Was ist neu?“. Neueste Version oben.
 
+## 3.3.7
+
+**Neue Ansichten und ein verlässlicherer Ruhetag**
+
+- Im optionalen neuen Design zeigt der Kalender die Woche mit allen Einheiten. Über „Monat & Woche“ kannst du wie bisher Einheiten verschieben und den Kalender bearbeiten.
+- Unter „Training“ filterst du geplante und erledigte Einheiten nach Sportart. Kraft und Mobility haben einen eigenen Einstieg.
+- „Analyse“ verbindet Fitness und Form mit dem Umfang je Sportart und deinem Trainingstagebuch für zwei, vier oder sechs Wochen. Erkannte Multisport-Gesamteinträge zählen in den neuen Übersichten nur über ihre Teilstrecken.
+- „Coach“ zeigt den Plan-Check, deinen nächsten Wettkampf und anstehende Einheiten. Über „Coach & Chat“ erreichst du alle weiteren Funktionen.
+- „Heute“ hat passende Bilder für Laufen, Radfahren, Schwimmen, Kraft und Mobility. Bei der Profilangabe „weiblich“ siehst du eine Athletin. Das Logo mit den drei Punkten ist zurück. Dezente Schatten und Übergänge berücksichtigen die Systemeinstellung für reduzierte Bewegung.
+- In beiden Designs hält der Plan-Check bei einer heute gemeldeten Verletzung den Trainingstag frei. Er füllt ihn auch vormittags nicht erneut auf. Bereits absolvierte Einheiten und bestehende Mobility bleiben erhalten. Die Meldung hat Vorrang vor Empfehlungen aus Uhrendaten und gespeicherten Morgentexten.
+- Graphit bleibt der Standard. Unter „Mehr → Einstellungen → App → Neues Design“ kannst du jederzeit wechseln.
+
 ## 3.3.6
 
 **Neues Dashboard zum Ausprobieren**
