@@ -137,6 +137,9 @@ function miBaseline(w, all, valueOf, { pace = false, similar = null } = {}) {
     && o._date.getTime() < t && t - o._date.getTime() <= MI_BASE_DAYS * MI_DAY_MS
     && (typeof sameComparisonGroup !== "function" || sameComparisonGroup(w, o)) && valueOf(o) != null)
     .sort((a, b) => b._date - a._date);
+  // Intervalle nie gegen lockere Dauerläufe stellen: ohne ähnliches Tempo nur
+  // gegen andere Einheiten mit ähnlichen Abschnitten (work-segments.js).
+  const kind = typeof sameWorkKind === "function" ? sameWorkKind : null;
   let pool = null, similarPace = false;
   const near = similar || (pace ? miSimilarPace(w) : null);
   if (near) {
@@ -145,8 +148,8 @@ function miBaseline(w, all, valueOf, { pace = false, similar = null } = {}) {
   }
   if (!pool) {
     if (similar) return null; // ohne ähnliche Einheiten wäre der Vergleich hier sinnlos
-    if (before.length < MI_BASE_MIN) return null;
-    pool = before;
+    pool = kind ? before.filter(o => kind(w, o)) : before;
+    if (pool.length < MI_BASE_MIN) return null;
   }
   pool = pool.slice(0, MI_BASE_MAX);
   const vals = pool.map(valueOf);
@@ -249,11 +252,15 @@ function miHrZone(w, profile, all) {
       .sort((x, y) => y.p - x.p).map(x => `${x.i === 0 ? "unter Z1" : "Z" + x.i} ${x.p} %`);
     if (parts.length) timeText = ` · Zeit: ${parts.join(", ")}`;
   }
+  // Kurze Intervalle: der Puls braucht 1-2 Minuten, bis er oben ist - der Ø
+  // wirkt dadurch zu niedrig, die Spitze zeigt die Anstrengung besser.
+  const peak = w._work && w._work.mode === "interval" && w._work.avgSeg_s < 300 ? workPeakHr(w._work) : null;
+  const peakText = peak ? ` · Spitze je Abschnitt Ø ${peak} bpm (Zone ${hrZoneOf(peak, L)}), der Puls hinkt bei kurzen Intervallen hinterher` : "";
   const zText = zone === 0 ? "unter Zone 1" : `Zone ${zone}`;
   return {
     id: "hr_zone", label: "Puls-Intensität", value: avg, valueText: `Ø ${Math.round(avg)} bpm · ${zText}`,
     level: zone <= 1 ? "i1" : `i${zone}`, verdict: MI_HR_ZONE_WORDS[zone], plan,
-    rangeText: `Zone 2 (Grundlage): ${L[1]}–${L[2] - 1} bpm${timeText}`,
+    rangeText: `Zone 2 (Grundlage): ${L[1]}–${L[2] - 1} bpm${peakText}${timeText}`,
     scale: miScale(bands, avg, x => `${Math.round(x)} bpm`, { span: (lo, hi) => `${Math.round(lo)}–${Math.round(hi) - 1} bpm` }),
     compare: null,
     explain: `Wie anstrengend die Einheit im Schnitt war – in denselben Pulszonen wie auf deiner Uhr (${t.source === "garmin" ? "von Garmin übernommen" : "Garmin-Standard: Prozent deiner maximalen Herzfrequenz"}). Der Großteil des Trainings (etwa 80 %) sollte locker in Zone 1–2 sein, damit die Ausdauer wächst, ohne dich zu ermüden.`,
@@ -277,7 +284,9 @@ function miHrAtPace(w, all) {
     similar = miSimilarPace(w);
   }
   if (!similar) return null;
-  const base = miBaseline(w, all, o => o.avg_hr || null, { similar });
+  // Puls nur mit gleichartigen Einheiten vergleichen (kurze Intervalle: der
+  // Puls erreicht seinen Endwert gar nicht erst).
+  const base = miBaseline(w, all, o => ((typeof sameWorkKind !== "function" || sameWorkKind(w, o)) && o.avg_hr) || null, { similar });
   if (!base) return null;
   const def = { unit: "bpm", dec: 0, better: "lower", noise: 2 };
   const cmp = miCompare(def, w.avg_hr, base, w, simWord);
@@ -406,7 +415,7 @@ function miSwimPace(w, all, profile) {
     // Grenzen als echtes Tempo (CSS + Abstand): kleiner = schneller
     scale: miScale(bands, v, x => `${secondsToPace(css + x)} min/100 m`,
       { below: "schneller als", above: "langsamer als", span: (lo, hi) => `${secondsToPace(css + lo)}–${secondsToPace(css + hi)} min/100 m` }), compare,
-    explain: "Die CSS ist dein Schwellentempo: so schnell kannst du etwa 30 Minuten schwimmen. Lockeres Ausdauerschwimmen liegt etwa 10–15 Sekunden pro 100 m darüber. Der Ø enthält auch Pausen am Rand.",
+    explain: "Die CSS ist dein Schwellentempo: so schnell kannst du etwa 30 Minuten schwimmen. Lockeres Ausdauerschwimmen liegt etwa 10–15 Sekunden pro 100 m darüber. Pausen am Beckenrand zählen nicht mit, wenn die Uhr Bahnen oder Runden aufgezeichnet hat.",
     tip: d < 6 ? "Viel Tempo heute – gönn dir in der nächsten Einheit ruhige Technikbahnen." : "Passt für eine Ausdauereinheit.",
   };
 }
@@ -516,10 +525,17 @@ function workoutLoadInsights(w, all, profile) {
 }
 
 // Alle Einordnungen einer Einheit. chart: unter welchem Diagramm sie steht.
-function workoutMetricInsights(w, all, profile) {
+// Bei Intervallen zählen nur die Belastungsabschnitte (workView,
+// js/analytics/work-segments.js) - für diese und alle Vergleichseinheiten.
+// opts.whole: bewusst die ganze Einheit einordnen.
+function workoutMetricInsights(w, all, profile, opts = {}) {
   if (!w) return [];
   all = all || (typeof ALL !== "undefined" ? ALL : []);
   profile = profile || (typeof athleteProfile !== "undefined" ? athleteProfile : {}) || {};
+  if (!opts.whole && typeof workView === "function") {
+    w = workView(w, profile);
+    all = all.map(o => (o ? workView(o, profile) : o));
+  }
   const g = typeof sportGroup === "function" ? sportGroup(w.sport) : w.sport;
   const out = [];
   const add = (ins, chart) => { if (ins) out.push({ ...ins, chart }); };

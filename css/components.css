@@ -1923,6 +1923,13 @@
 
   .modal-stats .st .v { font-size: 15px; font-weight: 640; }
 
+  /* Umschalter "Nur Belastung / Ganze Einheit" + Hinterlegung in den Verläufen */
+  .wd-scope { margin: 0 0 14px; }
+  .wd-scope-btns { display: flex; gap: 6px; }
+  .wd-scope p { margin: 8px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--text-secondary); }
+  .wd-scope p b { color: var(--text-primary); }
+  .chart-shade { fill: var(--accent, #3b82f6); opacity: .22; }
+
   /* Detailansicht: nur 4 Haupt-Kacheln, der Rest unter "Weitere Werte" */
   .modal-stats-main { margin-bottom: 10px; }
   .wd-more-stats { margin-bottom: 22px; }

@@ -13,6 +13,17 @@ im Dashboard unter „Was ist neu?“. Neueste Version oben.
 - Mit den zwei Punkten unter dem Diagramm zoomst du hinein, zum Beispiel auf ein einzelnes Intervall. Die Durchschnitte gelten dann nur für diesen Ausschnitt.
 - Deine Auswahl bleibt auf dem Gerät gespeichert.
 
+## 3.3.10
+
+**Intervalle: Es zählt nur, was du wirklich trainiert hast**
+
+- Bei Intervall- und Schwellentrainings zeigen Dauer, Distanz, Puls und Pace jetzt nur noch die Belastung, zum Beispiel „6 × 400 m“. Einlaufen, Auslaufen und Erholung zählen nicht mehr mit.
+- Beim Schwimmen fallen die Pausen am Beckenrand weg, auch bei lockeren Einheiten. Beim Radfahren zählen bei Intervallen nur die harten Abschnitte.
+- Über den Kacheln schaltest du mit „Ganze Einheit“ auf den Durchschnitt über alles um. In den Verläufen sind die ausgewerteten Abschnitte farbig hinterlegt.
+- Das Dashboard nutzt dafür die Runden deiner Uhr. Bei Läufen und Radeinheiten mit Leistungsmesser ohne passende Runden erkennt es die Abschnitte an Tempo oder Leistung und Puls. Ist es nicht eindeutig, bleibt alles wie bisher.
+- Der KI-Coach bewertet Intervalle ebenfalls nur nach der Belastung und vergleicht sie nur mit ähnlichen Intervallen. Alte Auswertungen von Intervalltrainings kannst du mit „Neu auswerten“ auffrischen.
+- Load, Kalorien, Höhenmeter und Trainingsbelastung gelten weiterhin für die ganze Einheit.
+
 ## 3.3.9
 
 **Pace oder Puls je Trainingsart**
