@@ -1083,12 +1083,30 @@
                 <button type="button" class="pf-src" hidden></button>
               </div>
             </div>
-            <div class="settings-list-row pf-row" data-pf="runTarget">
-              <label for="profile-run-target">Laufen nach</label>
+            <div class="settings-list-row pf-row" data-pf="runTargetEasy">
+              <label for="profile-run-target-easy" title="Steuerung auf der Uhr. Pace braucht die Schwelle Laufen, sonst gilt Puls.">Lockere Läufe nach</label>
               <div class="pf-val">
-                <span class="pf-input-wrap"><select id="profile-run-target" class="pf-input">
-                  <option value="hr">Puls-Zonen</option>
-                  <option value="pace">Pace-Zonen</option>
+                <span class="pf-input-wrap"><select id="profile-run-target-easy" class="pf-input">
+                  <option value="hr">Puls</option>
+                  <option value="pace">Pace</option>
+                </select></span>
+              </div>
+            </div>
+            <div class="settings-list-row pf-row" data-pf="runTargetMid">
+              <label for="profile-run-target-mid" title="Steuerung auf der Uhr. Pace braucht die Schwelle Laufen, sonst gilt Puls.">Tempoläufe nach</label>
+              <div class="pf-val">
+                <span class="pf-input-wrap"><select id="profile-run-target-mid" class="pf-input">
+                  <option value="hr">Puls</option>
+                  <option value="pace">Pace</option>
+                </select></span>
+              </div>
+            </div>
+            <div class="settings-list-row pf-row" data-pf="runTargetHard">
+              <label for="profile-run-target-hard" title="Steuerung auf der Uhr. Pace braucht die Schwelle Laufen, sonst gilt Puls.">Intervalle (hart) nach</label>
+              <div class="pf-val">
+                <span class="pf-input-wrap"><select id="profile-run-target-hard" class="pf-input">
+                  <option value="hr">Puls</option>
+                  <option value="pace">Pace</option>
                 </select></span>
               </div>
             </div>
