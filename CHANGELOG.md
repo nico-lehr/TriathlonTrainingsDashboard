@@ -4,6 +4,15 @@ Jede Version hat hier einen Abschnitt `## <Versionsnummer>` (genau wie in der
 Datei `VERSION`). Der Text darunter erscheint auf GitHub als Release-Text und
 im Dashboard unter „Was ist neu?“. Neueste Version oben.
 
+## 3.3.8
+
+**Schneller planen und verschieben**
+
+- Im neuen Design öffnet das Plus direkt das Textfeld des KI-Coachs. Beschreibe eine einzelne Einheit oder einen Plan für bis zu sieben Tage. Das gewählte Kalenderdatum wird als Start übernommen. Über „Manuell eintragen“ erreichst du das bisherige Formular.
+- Der mobile Kalender zeigt wieder den ganzen Monat mit einzelnen Tageskacheln. Tippe auf einen Tag, um die Einheiten ab diesem Datum zu sehen.
+- Ziehe eine geplante Einheit am Griff auf den gewünschten Tag. Ein Tipp auf den Griff öffnet die Datumsauswahl. Bei einer einzelnen geplanten Einheit kannst du auch die Tageskachel selbst halten und verschieben.
+- Nach dem Verschieben kannst du die Änderung sofort rückgängig machen. Ein freigeräumter Tag bleibt beim automatischen Auffüllen frei.
+
 ## 3.3.7
 
 **Neue Ansichten und ein verlässlicherer Ruhetag**

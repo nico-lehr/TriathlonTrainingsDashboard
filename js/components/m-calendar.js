@@ -74,12 +74,26 @@ function kWeatherHtml(k, variant) {
 }
 
 // Ein Eintrag. size: "s" (Monat), "l" (Woche und Liste).
+// Genau eine sichtbare Planeinheit lässt sich auch direkt auf der
+// Tageskachel greifen. Bei mehreren Einheiten wählt man den Griff der Zeile.
+function kTileDrag(entries) {
+  return entries.length === 1 && entries[0].type === "plan"
+    ? ` data-k-drag="${mEsc(entries[0].p.id)}" style="--c:${mSport(entries[0].sport).color}"` : "";
+}
+
+function kMovable(p, html) {
+  return `<div class="md-movable${mState.calLanded === p.id ? " landed" : ""}" data-k-drag="${mEsc(p.id)}" style="--c:${mSport(p.sport).color}">
+    ${html}<button type="button" class="md-grip" data-m-act="k-move" data-id="${mEsc(p.id)}"
+      aria-label="${mEsc(p.title || p.sport)} verschieben" title="Ziehen oder Datum auswählen">${K_GRIP}</button></div>`;
+}
+
 function kEntryHtml(e, size) {
   if (e.type === "race") {
     return `<button type="button" class="k-ev race ${size}" data-m-classic="coach" data-m-scroll="goals"><span class="k-ev-t">🏁 ${mEsc(e.title)}</span>${size === "l" ? `<span class="k-ev-m">Wettkampf${e.g.distanceKm ? ` · ${mNum(e.g.distanceKm, e.g.distanceKm < 10 ? 1 : 0)} km` : ""}${e.g.targetTime ? ` · Ziel ${mEsc(e.g.targetTime)}` : ""}</span>` : ""}</button>`;
   }
   const color = mSport(e.sport).color;
-  const drag = e.type === "plan" ? ` data-k-drag="${mEsc(e.p.id)}"` : "";
+  const movable = size === "agenda" && e.type === "plan";
+  const drag = !movable && e.type === "plan" ? ` data-k-drag="${mEsc(e.p.id)}"` : "";
   const act = e.w ? `data-m-act="workout" data-file="${mEsc(e.w.file || e.w.id || "")}"` : `data-m-act="plan" data-id="${mEsc(e.p.id)}"`;
   const landed = e.p && mState.calLanded === e.p.id ? " landed" : "";
   const status = e.type === "done" ? "erledigt" : e.type === "skip" ? "übersprungen" : "geplant";
@@ -88,8 +102,9 @@ function kEntryHtml(e, size) {
     return `<button type="button" class="k-ev ${e.type} s${landed}" style="--c:${color}" ${act}${drag} title="${mEsc(tip)}"><span class="k-ev-t">${mEsc(e.title)}</span></button>`;
   }
   const meta = [kShortDur(e.min), e.w && e.w.distance_km ? `${mNum(e.w.distance_km, 1)} km` : "", e.note || "", e.p ? mSwimBit(e.p).replace(/^ · /, "") : "", e.p && e.p.intensity ? e.p.intensity : ""].filter(Boolean).join(" · ");
-  const right = e.type === "done" ? `<span class="k-check" aria-label="erledigt">✓</span>` : e.type === "skip" ? `<span class="k-state">übersprungen</span>` : K_GRIP;
-  return `<button type="button" class="k-ev ${e.type} l${landed}" style="--c:${color}" ${act}${drag} title="${mEsc(tip)}">${mIcon(e.sport, "sm")}<span class="k-ev-body"><span class="k-ev-t">${mEsc(e.title)}</span>${meta ? `<span class="k-ev-m">${mEsc(meta)}</span>` : ""}</span>${right}</button>`;
+  const right = movable ? "" : e.type === "done" ? `<span class="k-check" aria-label="erledigt">✓</span>` : e.type === "skip" ? `<span class="k-state">übersprungen</span>` : K_GRIP;
+  const html = `<button type="button" class="k-ev ${e.type} l${movable ? "" : landed}" style="--c:${color}" ${act}${drag} title="${mEsc(tip)}">${mIcon(e.sport, "sm")}<span class="k-ev-body"><span class="k-ev-t">${mEsc(e.title)}</span>${meta ? `<span class="k-ev-m">${mEsc(meta)}</span>` : ""}</span>${right}</button>`;
+  return movable ? kMovable(e.p, html) : html;
 }
 
 // Minuten einer Woche je Sportart: erledigt und noch geplant (ab heute).
@@ -170,28 +185,33 @@ function kMini(today) {
   const first = new Date(m.getFullYear(), m.getMonth(), 1);
   const last = new Date(m.getFullYear(), m.getMonth() + 1, 0);
   const todayKey = localDateStr(today);
+  const modern = mModernEnabled();
   const from = localDateStr(mState.calWeek), to = localDateStr(mAddDays(mState.calWeek, 6));
   let cells = mWeekdays.map(w => `<span class="k-mini-wd">${w}</span>`).join("") + '<span></span>'.repeat((first.getDay() + 6) % 7);
   for (let d = 1; d <= last.getDate(); d++) {
     const k = localDateStr(new Date(m.getFullYear(), m.getMonth(), d));
-    const evs = kEntries(k).slice(0, 3);
+    const evs = kEntries(k).filter(e => !modern || !e.w?.is_summary).slice(0, 3);
     const marks = evs.map(e => `<i class="${e.type}" style="--c:${e.type === "race" ? "var(--m-accent)" : mSport(e.sport).color}"></i>`).join("");
     const cls = ["k-mini-d", k === todayKey ? "today" : "", k < todayKey ? "past" : "", k >= from && k <= to ? "sel" : "", k === from ? "sel-a" : "", k === to ? "sel-b" : ""].filter(Boolean).join(" ");
-    cells += `<button type="button" class="${cls}" data-m-act="cal-day" data-date="${k}" data-cal-drop="${k}"><b>${d}</b><span class="k-marks">${marks}</span></button>`;
+    const label = [kDayLabel(k), ...evs.map(e => e.title)].join(", ");
+    cells += `<button type="button" class="${cls}" aria-label="${mEsc(label)}" aria-pressed="${k === from}" ${k === todayKey ? 'aria-current="date"' : ""} data-m-act="cal-day" data-date="${k}" data-cal-drop="${k}"${modern ? kTileDrag(evs) : ""}><b>${d}</b><span class="k-marks">${marks}</span></button>`;
   }
   return `<div class="k-mini-grid">${cells}</div>`;
 }
 
 function kAgenda(today) {
+  const modern = mModernEnabled();
   const todayKey = localDateStr(today);
   return [0, 1, 2, 3, 4, 5, 6].map(i => {
     const d = mAddDays(mState.calWeek, i);
     const k = localDateStr(d);
-    const evs = kEntries(k);
+    const evs = kEntries(k).filter(e => !modern || !e.w?.is_summary);
+    const add = k >= todayKey && !evs.some(e => e.type === "plan");
     const wd = mWeekdays[(d.getDay() + 6) % 7];
     return `<div class="k-ag${k === todayKey ? " today" : ""}${k < todayKey ? " past" : ""}" data-cal-drop="${k}">
-      <div class="k-ag-date"><span>${k === todayKey ? "Heute" : wd}</span><b>${d.getDate()}</b>${kWeatherHtml(k)}</div>
-      <div class="k-ag-evs">${evs.map(e => kEntryHtml(e, "l")).join("")}${k >= todayKey && !evs.some(e => e.type === "plan") ? `<button type="button" class="k-ag-add" data-m-act="plan-new" data-date="${k}">+ Einheit</button>` : ""}${!evs.length && k < todayKey ? `<span class="k-col-rest">Ruhetag</span>` : ""}</div>
+      <div class="k-ag-date"><span>${k === todayKey ? "Heute" : wd}</span><b>${d.getDate()}</b>${kWeatherHtml(k)}
+        ${modern && !add && k >= todayKey ? `<button type="button" class="md-day-add" data-m-act="plan-new" data-date="${k}" aria-label="Weitere Einheit am ${mEsc(kDayLabel(k))} planen">+</button>` : ""}</div>
+      <div class="k-ag-evs">${evs.map(e => kEntryHtml(e, modern && e.type === "plan" ? "agenda" : "l")).join("")}${add ? `<button type="button" class="k-ag-add" data-m-act="plan-new" data-date="${k}">+ Einheit</button>` : ""}${!evs.length && k < todayKey ? `<span class="k-col-rest">Ruhetag</span>` : ""}</div>
     </div>`;
   }).join("");
 }
@@ -203,6 +223,7 @@ function kToast() {
 }
 
 function mRenderKalender() {
+  const modern = mModernEnabled();
   const today = mDay(new Date());
   if (!mState.calMonth) mState.calMonth = new Date(today.getFullYear(), today.getMonth(), 1);
   if (!mState.calWeek) mState.calWeek = today;
@@ -222,7 +243,9 @@ function mRenderKalender() {
   const kicker = `KW ${kIsoWeek(today)} · ${kHours(thisWeek.done)} trainiert${thisWeek.plan ? ` · ${kHours(thisWeek.plan)} geplant` : ""}`;
   const hasPlan = (typeof plannedWorkouts !== "undefined" ? plannedWorkouts : []).some(p => p.status === "geplant" && p.date >= todayStr());
 
-  const desk = `<section class="k-board k-desk">
+  const desk = modern && !mState.mdDetail
+    ? `<div class="k-desk md-week-view">${mdCalendar()}</div>`
+    : `${modern ? '<button type="button" class="m-link md-return k-desk" data-m-page="kalender">‹ Wochenplan</button>' : ""}<section class="k-board k-desk">
       <div class="k-bar">
         <h2 class="k-title">${deskTitle}</h2>
         <div class="k-tools">
@@ -238,36 +261,62 @@ function mRenderKalender() {
   const agMin = [0, 1, 2, 3, 4, 5, 6].reduce((s, i) => s + kEntries(localDateStr(mAddDays(mState.calWeek, i))).reduce((a, e) => a + (e.type === "done" || e.type === "plan" ? e.min : 0), 0), 0);
   const phone = `<div class="k-phone">
       <section class="k-panel">
-        <div class="k-pbar"><h2 class="k-title">${K_MONTHS[m.getMonth()]} <span>${m.getFullYear()}</span></h2><span class="k-nav"><button type="button" data-m-act="month" data-dir="-1" aria-label="Vormonat">‹</button><button type="button" data-m-act="month" data-dir="1" aria-label="Nächster Monat">›</button></span></div>
+        <div class="k-pbar"><h2 class="k-title">${K_MONTHS[m.getMonth()]} <span>${m.getFullYear()}</span></h2><span class="k-nav"><button type="button" data-m-act="month" data-dir="-1" aria-label="Vormonat">‹</button>${modern ? '<button type="button" class="k-today" data-m-act="k-today">Heute</button>' : ""}<button type="button" data-m-act="month" data-dir="1" aria-label="Nächster Monat">›</button></span></div>
         ${kMini(today)}
       </section>
       <section class="k-panel">
-        <div class="k-pbar"><h2 class="k-sub">${fromToday ? "Nächste 7 Tage" : mState.calWeek < today ? "Rückblick" : "Danach"} <span>${kHours(agMin)}</span></h2><span class="k-nav">${fromToday ? "" : `<button type="button" data-m-act="week" data-dir="-1" aria-label="Früher">‹</button>`}<button type="button" data-m-act="week" data-dir="1" aria-label="Später">›</button></span></div>
-        ${hasPlan ? `<p class="k-hint">Geplante Einheit kurz halten und auf einen anderen Tag ziehen.</p>` : ""}
+        <div class="k-pbar"><h2 class="k-sub">${fromToday ? "Nächste 7 Tage" : modern ? `Ab ${kDayLabel(localDateStr(mState.calWeek))}` : mState.calWeek < today ? "Rückblick" : "Danach"} <span>${kHours(agMin)}</span></h2><span class="k-nav">${fromToday && !modern ? "" : `<button type="button" data-m-act="week" data-dir="-1" aria-label="Früher">‹</button>`}<button type="button" data-m-act="week" data-dir="1" aria-label="Später">›</button></span></div>
+        ${hasPlan ? `<p class="k-hint">${modern ? "Am Griff auf einen Tag ziehen oder für ein anderes Datum antippen." : "Geplante Einheit kurz halten und auf einen anderen Tag ziehen."}</p>` : ""}
         <div class="k-agenda">${kAgenda(today)}</div>
       </section>
     </div>`;
 
   mState.calLanded = null; // die kleine Lande-Animation nur einmal
-  return mHeaderHtml(kicker, "Kalender", `<button type="button" class="m-icon" data-m-act="plan-new" data-date="${todayStr()}" aria-label="Neue Einheit">+</button>`)
-    + desk + phone + kToast();
+  const header = modern ? mdIntro("Kalender", localDateStr(mState.calWeek < today ? today : mState.calWeek))
+    : mHeaderHtml(kicker, "Kalender", `<button type="button" class="m-icon" data-m-act="plan-new" data-date="${todayStr()}" aria-label="Neue Einheit">+</button>`);
+  return header + desk + phone + kToast();
 }
 
 /* ------------------------------------------------------------ Knöpfe */
 
+function kSetDay(d) {
+  mState.calWeek = mDay(d);
+  mState.calFocus = mMonday(d);
+  kSyncMonth(d);
+  if (mModernEnabled()) mState.homeWeek = Math.round((mState.calFocus - mMonday(new Date())) / (7 * 86400000));
+}
+
+function kSelectDay(key, showWeek = false) {
+  kSetDay(new Date(key + "T12:00:00"));
+  if (mModernEnabled() && showWeek) { mState.mdDetail = true; mState.calView = "week"; }
+  if (mState.page !== "kalender" || mState.classic) {
+    mState.calPicked = true;
+    mShow("kalender");
+  } else {
+    renderMApp();
+    document.querySelector(`.k-phone [data-date="${key}"].k-mini-d`)?.focus({ preventScroll: true });
+  }
+}
+
 // Wird von mAction (m-app.js) zuerst gefragt; true = erledigt.
 function mCalAction(btn) {
   const act = btn.dataset.mAct;
+  if (act === "k-move") { mdMoveDialog(btn.dataset.id); return true; }
   if (act === "k-view") { mState.calView = btn.dataset.v; renderMApp(); return true; }
-  if (act === "k-wk") { mState.calFocus = mAddDays(mState.calFocus, 7 * Number(btn.dataset.dir)); kSyncMonth(mState.calFocus); renderMApp(); return true; }
+  if (act === "k-wk") {
+    const next = mAddDays(mState.calFocus, 7 * Number(btn.dataset.dir));
+    if (mModernEnabled()) kSetDay(next);
+    else { mState.calFocus = next; kSyncMonth(next); }
+    renderMApp();
+    return true;
+  }
   if (act === "k-today") {
-    const t = mDay(new Date());
-    mState.calFocus = mMonday(t); mState.calWeek = t; kSyncMonth(t);
+    kSetDay(new Date());
     renderMApp(); return true;
   }
   if (act === "k-day") {
     const d = new Date(btn.dataset.date + "T12:00:00");
-    mState.calFocus = mMonday(d); mState.calView = "week"; mState.calWeek = mDay(d);
+    kSetDay(d); mState.calView = "week";
     renderMApp(); return true;
   }
   if (act === "k-undo") { kUndo(); return true; }
@@ -283,18 +332,22 @@ function kSyncMonth(d) {
 function kAfterChange() {
   if (typeof renderTrainingPlanCard === "function") renderTrainingPlanCard();
   if (typeof renderCalendar === "function") renderCalendar();
+  clearTimeout(mRenderTimer);
   renderMApp();
 }
 
 let kUndoTimer = null;
 async function kMove(id, toKey) {
   const p = plannedWorkouts.find(x => x.id === id);
-  if (!p || p.date === toKey) return;
+  if (!p || p.status !== "geplant" || p.date === toKey || toKey < todayStr() || planShiftDay(toKey, 0) !== toKey) return;
   const from = p.date;
   const ok = await commitCheckedPlanChange(patchedPlannedWorkouts(plannedWorkouts, id, { date: toKey }));
-  if (ok) {
+  if (ok && plannedWorkouts.some(x => x.id === id && x.date === toKey)) {
     mState.calLanded = id;
-    mState.calUndo = { id, from, to: toKey };
+    // Ein manuell freigeräumter Tag soll beim nächsten Plan-Check frei bleiben.
+    const markFree = from >= todayStr() && !plannedWorkouts.some(x => x.date === from) && !planCheckFreeDays()[from];
+    if (markFree) planCheckMarkFree(from, "move");
+    mState.calUndo = { id, from, to: toKey, pinned: p.pinned, markFree };
     if (typeof mTrack === "function") mTrack("feature", "cal-drag");
     clearTimeout(kUndoTimer);
     kUndoTimer = setTimeout(() => { mState.calUndo = null; if (mState.page === "kalender") renderMApp(); }, 6000);
@@ -306,8 +359,12 @@ function kUndo() {
   const u = mState.calUndo;
   mState.calUndo = null;
   clearTimeout(kUndoTimer);
-  if (!u || !plannedWorkouts.some(p => p.id === u.id)) { renderMApp(); return; }
-  replacePlannedWorkouts(patchedPlannedWorkouts(plannedWorkouts, u.id, { date: u.from }));
+  if (!u || !plannedWorkouts.some(p => p.id === u.id && p.date === u.to && p.status === "geplant")) { renderMApp(); return; }
+  replacePlannedWorkouts(patchedPlannedWorkouts(plannedWorkouts, u.id, { date: u.from, pinned: u.pinned }));
+  if (u.markFree && planCheckFreeDays()[u.from] === "move") {
+    delete planCheckFreeDays()[u.from];
+    planCheckSave();
+  }
   mState.calLanded = u.id;
   kAfterChange();
 }
@@ -315,7 +372,7 @@ function kUndo() {
 // Ziehen mit Zeiger-Ereignissen statt HTML5-Drag&Drop: so geht es auch am
 // Handy. Maus: ab 5 px Bewegung. Finger: erst nach kurzem Halten, damit
 // normales Scrollen weiter funktioniert.
-const kDrag = { s: null, justDropped: 0 };
+const kDrag = { s: null, justDropped: -Infinity };
 
 function kTarget(x, y) {
   const el = document.elementFromPoint(x, y);
@@ -326,13 +383,17 @@ function kTarget(x, y) {
 function kStart() {
   const s = kDrag.s;
   if (!s || s.active) return;
+  if (!s.el.isConnected) { kEnd(false); return; }
   s.active = true;
   const r = s.el.getBoundingClientRect();
-  s.dx = s.x - r.left; s.dy = s.y - r.top;
+  s.dx = s.x0 - r.left; s.dy = s.y0 - r.top;
   const ghost = s.el.cloneNode(true);
   ghost.classList.add("k-ghost");
   ghost.removeAttribute("data-k-drag");
+  ghost.inert = true;
+  ghost.setAttribute("aria-hidden", "true");
   ghost.style.width = `${r.width}px`;
+  ghost.style.height = `${r.height}px`;
   document.body.appendChild(ghost);
   s.ghost = ghost;
   s.el.classList.add("k-lifted");
@@ -344,6 +405,7 @@ function kStart() {
     const edge = 70, y = kDrag.s.y;
     if (y < edge) window.scrollBy(0, -Math.ceil((edge - y) / 5));
     else if (y > window.innerHeight - edge) window.scrollBy(0, Math.ceil((y - window.innerHeight + edge) / 5));
+    if (y < edge || y > window.innerHeight - edge) kMoveGhost();
     kDrag.s.raf = requestAnimationFrame(tick);
   };
   s.raf = requestAnimationFrame(tick);
@@ -351,7 +413,9 @@ function kStart() {
 
 function kMoveGhost() {
   const s = kDrag.s;
-  s.ghost.style.transform = `translate(${s.x - s.dx}px, ${s.y - s.dy}px) rotate(-1.5deg)`;
+  const x = Math.max(4, Math.min(s.x - s.dx, window.innerWidth - s.ghost.offsetWidth - 4));
+  const y = s.finger && mModernEnabled() ? Math.max(0, s.y - s.ghost.offsetHeight - 22) : s.y - s.dy;
+  s.ghost.style.transform = `translate(${x}px, ${y}px) rotate(-1.5deg)`;
   const t = kTarget(s.x, s.y);
   if (t !== s.over) {
     if (s.over) s.over.classList.remove("k-over", "k-nope");
@@ -369,7 +433,7 @@ function kEnd(drop) {
   cancelAnimationFrame(s.raf);
   document.body.classList.remove("k-dragging");
   if (s.over) s.over.classList.remove("k-over", "k-nope");
-  kDrag.justDropped = Date.now();
+  kDrag.justDropped = performance.now();
   const to = drop && s.over ? s.over.dataset.calDrop : null;
   const p = plannedWorkouts.find(x => x.id === s.id);
   if (to && to >= todayStr() && p && p.date !== to) {
@@ -386,10 +450,11 @@ function kEnd(drop) {
 
 function initCalDrag() {
   document.addEventListener("pointerdown", e => {
+    kDrag.justDropped = -Infinity;
     const el = e.target.closest && e.target.closest("#m-app [data-k-drag]");
     if (!el || e.button > 0 || kDrag.s) return;
-    kDrag.s = { el, id: el.dataset.kDrag, pid: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, touch: e.pointerType !== "mouse", active: false };
-    if (kDrag.s.touch) kDrag.s.timer = setTimeout(kStart, 380);
+    kDrag.s = { el, id: el.dataset.kDrag, pid: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, finger: e.pointerType !== "mouse", hold: e.pointerType !== "mouse" && !e.target.closest(".md-grip"), active: false };
+    if (kDrag.s.hold) kDrag.s.timer = setTimeout(kStart, 380);
   });
   document.addEventListener("pointermove", e => {
     const s = kDrag.s;
@@ -397,20 +462,24 @@ function initCalDrag() {
     s.x = e.clientX; s.y = e.clientY;
     const dist = Math.hypot(s.x - s.x0, s.y - s.y0);
     if (!s.active) {
-      if (s.touch && dist > 10) { clearTimeout(s.timer); kDrag.s = null; } // wird gescrollt
-      else if (!s.touch && dist > 5) kStart();
+      if (s.hold && dist > 10) { clearTimeout(s.timer); kDrag.s = null; } // wird gescrollt
+      else if (!s.hold && dist > 5) kStart();
       return;
     }
     kMoveGhost();
   });
-  document.addEventListener("pointerup", e => { if (kDrag.s && e.pointerId === kDrag.s.pid) kEnd(true); });
+  document.addEventListener("pointerup", e => {
+    if (!kDrag.s || e.pointerId !== kDrag.s.pid) return;
+    if (kDrag.s.active) { kDrag.s.x = e.clientX; kDrag.s.y = e.clientY; kMoveGhost(); }
+    kEnd(true);
+  });
   document.addEventListener("pointercancel", e => { if (kDrag.s && e.pointerId === kDrag.s.pid) kEnd(false); });
   document.addEventListener("keydown", e => { if (e.key === "Escape" && kDrag.s) kEnd(false); });
   // Während des Ziehens nicht scrollen, kein Kontextmenü, kein Klick danach.
   document.addEventListener("touchmove", e => { if (kDrag.s && kDrag.s.active) e.preventDefault(); }, { passive: false });
   document.addEventListener("contextmenu", e => { if (kDrag.s) e.preventDefault(); });
   document.addEventListener("click", e => {
-    if (Date.now() - kDrag.justDropped < 350 && e.target.closest && e.target.closest("#m-app")) { e.stopPropagation(); e.preventDefault(); }
+    if (performance.now() - kDrag.justDropped < 350 && e.target.closest && e.target.closest("#m-app") && !e.target.closest("[data-m-act=k-undo]")) { e.stopPropagation(); e.preventDefault(); }
   }, true);
 }
 

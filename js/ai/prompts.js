@@ -275,14 +275,15 @@ ${lines.join("\n")}`;
 // (replanFromCoachNote, js/ai/ollama.js): die Nachricht des Athleten und der
 // bisherige Plan im Zeitfenster. Die Antwort bekommt zusätzlich ein Feld
 // "antwort" (1-2 Sätze an den Athleten).
-function buildCoachNotePrompt(note, oldPlan, windowDates) {
-  const today = windowDates[0];
+function buildCoachNotePrompt(note, oldPlan, windowDates, startDate = null) {
+  const today = todayStr();
   const weekday = d => new Date(d + "T00:00:00").toLocaleDateString("de-DE", { weekday: "long" });
   const lines = oldPlan.length
     ? oldPlan.map(p => `- ${p.date} (${weekday(p.date)}): ${p.sport} – ${p.title || p.sport}, ${p.duration_min != null ? p.duration_min + " min" : "Dauer offen"}${p.intensity ? ", " + p.intensity : ""}${p.description ? " – " + String(p.description).slice(0, 120) : ""}`)
     : ["- (in diesem Zeitraum war noch nichts geplant)"];
   return `
 
+${startDate ? `Ausgewählter Planungsbeginn: ${startDate} (${weekday(startDate)}). Plane eine einzelne Einheit ohne eigene Datumsangabe an diesem Tag zusätzlich ein. Einen Wochenplan beginnst du an diesem Datum.` : ""}
 Bisheriger Plan in diesem Zeitraum (heute ist ${today}, ${weekday(today)}):
 ${lines.join("\n")}
 

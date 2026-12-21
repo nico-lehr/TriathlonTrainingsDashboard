@@ -88,7 +88,10 @@ function renderTrainingPlanCard() {
   host.querySelectorAll("[data-perf-apply]").forEach(btn => btn.addEventListener("click", () => applyPerfTestResult(btn.dataset.perfApply, btn.dataset.date)));
   const replaceBtn = host.querySelector(".plan-replace-btn");
   if (replaceBtn) replaceBtn.addEventListener("click", () => generateTrainingPlan(goal.id, { replace: true }));
-  host.querySelector(".plan-add-btn").addEventListener("click", () => openPlanEdit(null, { goalId: goal.id }));
+  host.querySelector(".plan-add-btn").addEventListener("click", () => {
+    if (mModernEnabled()) mdPlanDialog(todayStr(), goal.id);
+    else openPlanEdit(null, { goalId: goal.id });
+  });
   host.querySelectorAll(".plan-item-edit").forEach(btn => btn.addEventListener("click", () => openPlanEdit(btn.dataset.id)));
   host.querySelectorAll(".plan-item-export").forEach(btn => btn.addEventListener("click", e => { e.stopPropagation(); exportPlannedWorkoutAsFit(btn.dataset.id); }));
   // Ganze Zeile klickbar (wie ein Trainings-Punkt im Kalender) - öffnet

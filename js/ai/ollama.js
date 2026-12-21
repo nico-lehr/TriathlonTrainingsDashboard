@@ -465,13 +465,17 @@ async function generateTrainingPlan(goalId, { replace = false, windowDates: fixe
 // bleibt dann unverändert.
 const COACH_NOTE_DAYS = 7;
 const COACH_NOTE_MAX_CHARS = 2000; // Platz für einen fertigen Trainingsplan in der Nachricht
-async function replanFromCoachNote(note) {
+async function replanFromCoachNote(note, startDate = null) {
   const text = String(note || "").trim().slice(0, COACH_NOTE_MAX_CHARS);
   if (!text) throw new Error("Schreib kurz, was der Coach ändern soll.");
   const goal = typeof getPrimaryGoal === "function" ? getPrimaryGoal() : null;
   if (!goal) throw new Error("Lege zuerst ein Hauptziel an – der Coach plant immer auf ein Ziel hin.");
-  const todayMid = new Date(); todayMid.setHours(0, 0, 0, 0);
-  const windowDates = Array.from({ length: COACH_NOTE_DAYS }, (_, i) => localDateStr(new Date(todayMid.getTime() + i * 86400000)));
+  // Ein Kalender-Plus kann auch weit außerhalb der aktuellen Woche liegen.
+  const start = startDate || todayStr();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(start) || start < todayStr() || planShiftDay(start, 0) !== start) {
+    throw new Error("Wähle ein gültiges Datum ab heute.");
+  }
+  const windowDates = Array.from({ length: COACH_NOTE_DAYS }, (_, i) => planShiftDay(start, i));
   const inWindow = p => windowDates.includes(p.date) && p.status === "geplant";
   const before = plannedWorkouts;
   const oldPlan = before.filter(inWindow).sort((a, b) => a.date.localeCompare(b.date));
@@ -483,7 +487,9 @@ async function replanFromCoachNote(note) {
   const busyBefore = new Set(oldPlan.map(p => p.date));
   const result = await checkedPlanFromAi({
     ask: async violations => {
-      const prompt = buildPlanPrompt(goal, windowDates) + buildPlanRulesPrompt(goal) + buildCoachNotePrompt(text, oldPlan, windowDates) + buildPlanRetryPrompt(violations);
+      const ahead = startDate && startDate > todayStr() ? buildPlanAheadPrompt(windowDates) : "";
+      const prompt = buildPlanPrompt(goal, windowDates) + ahead + buildPlanRulesPrompt(goal)
+        + buildCoachNotePrompt(text, oldPlan, windowDates, startDate) + buildPlanRetryPrompt(violations);
       const raw = await callAiText(prompt, { task: "replan", json: true });
       let data = null;
       try { const m = raw.match(/\{[\s\S]*\}/); data = JSON.parse(m ? m[0] : raw); } catch (e) { /* parsePlanResponse meldet den Fehler */ }
@@ -494,11 +500,12 @@ async function replanFromCoachNote(note) {
       dropped = report.dropped || [];
       stepIssues = report.stepIssues || [];
       // Die KI schickt nur die geänderten Tage (spart Antwort-Tokens); alle
-      // anderen Tage behalten ihren Plan. Fehlt die Liste, gilt die Antwort
-      // wie früher als kompletter Plan für das ganze Zeitfenster.
+      // anderen Tage behalten ihren Plan. Beim Kalender-Plus werden ohne
+      // Liste nur Tage mit Einträgen ersetzt. Alte Coach-Aufrufe behalten
+      // ihren bisherigen Fallback auf die komplette Woche.
       const changed = data && Array.isArray(data.geaenderte_tage)
         ? new Set([...data.geaenderte_tage.filter(d => windowDates.includes(d)), ...entries.map(e => e.date)])
-        : null;
+        : startDate ? new Set(entries.map(e => e.date)) : null;
       // Basis erst nach der KI-Anfrage lesen (Änderungen in der Zwischenzeit bleiben).
       const base = plannedWorkouts.filter(p => !inWindow(p) || (changed && !changed.has(p.date)));
       const built = entries.map(entry => buildPlannedWorkout({ ...entry, ...defaults, requested: !busyBefore.has(entry.date) }));

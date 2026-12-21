@@ -328,3 +328,32 @@ test("Coach-Nachricht: leerer Text und fehlendes Ziel geben eine klare Meldung, 
   run(`getPrimaryGoal = () => null`);
   await assert.rejects(run(`replanFromCoachNote("x")`), /Hauptziel/);
 });
+
+test("Kalender-Plus: ausgewähltes Datum startet genau sieben Kalendertage, bestehende andere Tage bleiben", async () => {
+  run(`getPrimaryGoal = () => ({ id: "g1", name: "Ziel" });
+    buildPlanPrompt = (goal, dates) => { globalThis.__dates = dates; return ""; };
+    buildPlanRulesPrompt = () => "";
+    buildPlanRetryPrompt = () => "";
+    buildPlanAheadPrompt = () => "";
+    buildCoachNotePrompt = (note, old, dates, start) => { globalThis.__start = start; return ""; };
+    planRuleViolations = () => [];`);
+  const start = run("planShiftDay(todayStr(), 20)");
+  const other = run(`planShiftDay("${start}", 1)`);
+  const keep = [pw(run("todayStr()"), "Rad", 60, "leicht"), pw(other, "Schwimmen", 40, "leicht")];
+  run(`replacePlannedWorkouts(${JSON.stringify(keep)});
+    callAiText = async () => JSON.stringify({ antwort: "Lauf geplant", workouts: [
+      { date: "${start}", sport: "Laufen", title: "Lauf", duration_min: 30, intensity: "leicht", description: "locker" }] });`);
+  const response = await run(`replanFromCoachNote("Bitte einen Lauf", "${start}")`);
+  assert.strictEqual(run("__start"), start);
+  assert.deepStrictEqual(plain(run("__dates")), Array.from({ length: 7 }, (_, i) => run(`planShiftDay("${start}", ${i})`)));
+  assert.deepStrictEqual(plain(run("plannedWorkouts.map(p => p.date)")), [...keep.map(p => p.date), start]);
+  response.undo();
+  assert.deepStrictEqual(plain(run("plannedWorkouts")), keep);
+});
+
+test("Kalender-Plus: kein KI-Aufruf für vergangene oder ungültige Tage", async () => {
+  run(`getPrimaryGoal = () => ({ id: "g1" }); callAiText = async () => { throw Error("KI aufgerufen"); };`);
+  for (const date of ["2000-01-01", "2099-02-31", "falsch"]) {
+    await assert.rejects(run(`replanFromCoachNote("Training", "${date}")`), /gültiges Datum/);
+  }
+});

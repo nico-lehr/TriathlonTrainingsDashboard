@@ -149,7 +149,7 @@ function mdDay(date, i, today) {
   const name = sport === "rest" ? "Ruhetag" : sport === "Rad" ? "Radfahren" : sport;
   const minutes = items.reduce((total, item) => total + item.min, 0);
   const label = race ? "Wettkampf" : items.length > 1 ? `${items.length} Einheiten` : name;
-  return `<button type="button" class="md-day" data-m-act="cal-day" data-date="${key}" ${key === today ? 'aria-current="date"' : ""}>
+  return `<button type="button" class="md-day" data-m-act="cal-day" data-date="${key}" ${mState.page === "kalender" ? `data-cal-drop="${key}"${kTileDrag(entries)}` : ""} ${key === today ? 'aria-current="date"' : ""}>
     <span>${key === today ? "Heute" : `${mWeekdays[i]} ${date.getDate()}.`}
     ${complete ? '<i aria-label="Erledigt">✓</i>' : ""}</span>
     <span class="md-badge" style="--sport:${mSport(sport).color}">${mdIcon(sport)}</span>
@@ -206,10 +206,10 @@ function mModernHome({ now, rec, verdict, sleep, deep, main, mob, upcoming, noti
 
 // Hauptansichten. Für die Bearbeitung bleiben Kalender, Übungsspieler und
 // Coach-Dialoge mit ihren vorhandenen Aktionen und Datenquellen erhalten.
-function mdIntro(title) {
+function mdIntro(title, planDate = todayStr()) {
   const date = new Date().toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
   return `<header class="m-top md-intro"><div><div class="m-kicker">${date}</div><h1 class="m-title">${mEsc(title)}</h1></div>
-    ${mSyncPill()}<button type="button" class="md-add" data-m-act="plan-new" aria-label="Einheit planen">${mdIcon("plus")}<span>Einheit planen</span></button></header>`;
+    ${mSyncPill()}<button type="button" class="md-add" data-m-act="plan-new" data-date="${planDate}" aria-label="Mit KI-Coach planen">${mdIcon("plus")}<span>Einheit planen</span></button></header>`;
 }
 
 function mdAction(btn) {
@@ -250,12 +250,13 @@ function mdAction(btn) {
 
 function mdPage() {
   const page = mState.page;
-  const details = { kalender: mRenderKalender, training: mRenderTraining, coach: mRenderCoach };
+  if (page === "kalender") return mRenderKalender();
+  const details = { training: mRenderTraining, coach: mRenderCoach };
   if (mState.mdDetail && details[page]) {
-    const back = { kalender: "Wochenplan", training: "Trainingsübersicht", coach: "Plan-Check" }[page];
+    const back = { training: "Trainingsübersicht", coach: "Plan-Check" }[page];
     return `<button type="button" class="m-link md-return" data-m-page="${page}">‹ ${back}</button>` + details[page]();
   }
-  return ({ kalender: mdCalendar, training: mdTraining, analyse: mdAnalysis, coach: mdCoach, mehr: mdMore })[page]?.();
+  return ({ training: mdTraining, analyse: mdAnalysis, coach: mdCoach, mehr: mdMore })[page]?.();
 }
 
 function mdSection(title, body, extra = "") {
@@ -281,7 +282,7 @@ function mdPlanned() {
     .sort((a, b) => a.date.localeCompare(b.date)).map(p => ({ p }));
 }
 
-function mdList(rows) {
+function mdList(rows, calendar = false) {
   if (!rows.length) return '<p class="m-empty">Keine Einheiten in dieser Auswahl.</p>';
   return `<div class="md-list">${rows.map(({ w, p, g, note }) => {
     const item = w || p || g;
@@ -293,9 +294,11 @@ function mdList(rows) {
     const time = w ? w._date.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) + " Uhr" : "";
     const meta = [day === todayStr() ? "Heute" : kDayLabel(day), time, note].filter(Boolean).join(" · ");
     const status = g ? "Wettkampf" : w || p.status === "erledigt" ? "Erledigt" : p.status === "uebersprungen" ? "Übersprungen" : p.intensity || "Geplant";
-    return `<button type="button" class="md-row" ${action} style="--sport:${g ? "var(--m-accent)" : mSport(sport).color}">
+    const movable = calendar && p?.status === "geplant";
+    const row = `<button type="button" class="md-row" ${action} style="--sport:${g ? "var(--m-accent)" : mSport(sport).color}">
       <span class="md-badge">${mdIcon(sport)}</span><span>${mEsc(item.title || item.name || sport)}<small>${mEsc(meta)}</small></span>
       <span>${item.duration_min ? mdDuration(item.duration_min) : ""}<small>${mEsc(status)}</small></span><i aria-hidden="true">›</i></button>`;
+    return movable ? kMovable(p, row) : row;
   }).join("")}</div>`;
 }
 
@@ -303,8 +306,9 @@ function mdCalendar() {
   const now = new Date();
   const mon = mAddDays(mMonday(now), mState.homeWeek * 7);
   const entries = mWeekdays.flatMap((_, i) => kEntries(localDateStr(mAddDays(mon, i)))).filter(e => !e.w?.is_summary);
-  const start = mState.homeWeek ? localDateStr(mon) : todayStr();
-  return mdIntro("Kalender") + mdWeek(now) + mdSection("Einheiten", mdList(entries),
+  const start = mState.homeWeek > 0 ? localDateStr(mon) : todayStr();
+  const hint = entries.some(e => e.type === "plan") ? '<p class="k-hint">Einheit auf einen Wochentag ziehen oder über den Griff verschieben.</p>' : "";
+  return mdWeek(now) + mdSection("Einheiten", hint + mdList(entries, true),
     `<div class="md-links"><button type="button" class="m-link" data-m-act="md-detail">Monat &amp; Woche</button>
     <button type="button" class="m-link" data-m-act="plan-new" data-date="${start}">+ Planen</button></div>`);
 }
@@ -399,4 +403,116 @@ function mdMore() {
     ${mdSection("Mein Dashboard", row("Analyse", "pulse", 'data-m-page="analyse"') + row("Insights", "zone", 'data-m-classic="overview"')
     + row("Garmin", "clock", 'data-m-act="md-garmin"') + row("Dein Trainingsprofil", "Laufen", 'data-m-act="profile"') + row("Einstellungen", "settings", 'data-m-classic="settings"')
     + (typeof mAdmin !== "undefined" && mAdmin.isAdmin ? row("Admin · Statistik", "power", 'data-m-page="admin"') : ""))}</div>`;
+}
+
+// Eigener Dialog außerhalb von #m-body. Datenaktualisierungen im Hintergrund
+// dürfen die Tastatur, die Auswahl im Textfeld und das Datum nicht zurücksetzen.
+function mdDialog(title, body) {
+  const box = document.createElement("dialog");
+  box.className = "md-dialog";
+  box.setAttribute("aria-labelledby", "md-dialog-title");
+  box.innerHTML = `<div class="m-head"><h2 id="md-dialog-title">${title}</h2>
+    <button class="md-close" type="button" aria-label="Schließen">×</button></div>${body}`;
+  document.body.appendChild(box);
+  box.querySelector(".md-close").onclick = () => box.close();
+  box.addEventListener("close", () => box.remove(), { once: true });
+  return box;
+}
+
+function mdPlanDialog(date, goalId) {
+  const start = date < todayStr() ? todayStr() : date;
+  const goal = getPrimaryGoal();
+  const box = mdDialog("Mit KI-Coach planen", `<form>
+    <label for="md-request">Was möchtest du trainieren?</label>
+    <textarea id="md-request" class="m-note" autofocus rows="4" required maxlength="2000"
+      placeholder="Zum Beispiel 45 Minuten lockerer Lauf oder eine Woche mit zwei Schwimmeinheiten">${mEsc(mState.coachText)}</textarea>
+    <div class="md-date"><label for="md-start">Planung ab</label>
+      <input id="md-start" type="date" min="${todayStr()}" value="${start}" required></div>
+    <p class="md-explain">Der Coach kann eine Einheit oder bis zu sieben Tage direkt in deinen Plan eintragen.</p>
+    <div role="status" class="md-response"></div>
+    ${goal ? '<button class="m-btn primary" type="submit">Mit KI planen</button>' :
+      '<button class="m-btn primary" type="button" data-goal>Hauptziel festlegen</button>'}
+    <button type="button" class="m-link" data-manual>Manuell eintragen</button>
+    </form>`);
+  const form = box.querySelector("form");
+  const input = form.querySelector("textarea");
+  const day = form.querySelector("input");
+  const status = form.querySelector(".md-response");
+  const manual = form.querySelector("[data-manual]");
+  const submit = form.querySelector("[type=submit]");
+  const close = box.querySelector(".md-close");
+  input.oninput = () => { mState.coachText = input.value; input.setCustomValidity(""); };
+  manual.onclick = () => {
+    box.close();
+    openPlanEdit(null, { date: day.value || start, goalId: goalId || goal?.id });
+  };
+  if (!goal) {
+    status.textContent = "Für die KI-Planung fehlt noch dein Hauptziel. Dein Text bleibt beim Wechsel erhalten.";
+    form.querySelector("[data-goal]").onclick = () => { box.close(); mOpenClassic("coach", "goals"); };
+  }
+  let busy = false;
+  box.oncancel = e => { if (busy) e.preventDefault(); };
+  form.onsubmit = async e => {
+    e.preventDefault();
+    if (busy || !goal) return;
+    if (!input.value.trim()) {
+      input.setCustomValidity("Schreib kurz, was du trainieren möchtest.");
+      input.reportValidity();
+      return;
+    }
+    if (mState.coachNote?.loading) { status.textContent = "Der Coach bearbeitet gerade deine vorige Anfrage."; return; }
+    mState.coachText = input.value;
+    busy = true;
+    for (const control of [input, day, manual, submit, close]) control.disabled = true;
+    status.textContent = "Der Coach erstellt und prüft deinen Plan …";
+    await mSendCoachNote(day.value);
+    busy = false;
+    for (const control of [input, day, manual, submit, close]) control.disabled = false;
+    const result = mState.coachNote;
+    if (result.error) {
+      status.textContent = result.error;
+      input.focus();
+      return;
+    }
+    const selected = day.value;
+    form.innerHTML = `<div role="status" class="md-response">${[result.reply, ...(result.hints || [])].map(t => `<p>${mEsc(t)}</p>`).join("")}</div>
+      <button type="button" class="m-btn primary" data-md-view>Im Kalender ansehen</button>
+      ${result.undo ? '<button type="button" class="m-link" data-undo>Rückgängig</button>' : ""}`;
+    const view = form.querySelector("[data-md-view]");
+    view.onclick = () => {
+      box.close();
+      kSelectDay(selected, true);
+    };
+    view.focus();
+    const undo = form.querySelector("[data-undo]");
+    if (undo) undo.onclick = () => {
+      if (mState.coachNote === result) {
+        result.undo();
+        mState.coachNote = { reply: "Änderung zurückgenommen." };
+        renderMApp();
+      }
+      box.close();
+    };
+  };
+  box.showModal();
+  input.focus();
+}
+
+function mdMoveDialog(id) {
+  const p = plannedWorkouts.find(item => item.id === id && item.status === "geplant");
+  if (!p) return;
+  const box = mdDialog("Einheit verschieben", `<form>
+    <p class="m-say">${mEsc(p.title || p.sport)} · ${kDayLabel(p.date)}</p>
+    <div class="md-date"><label for="md-target">Neuer Tag</label>
+      <input id="md-target" type="date" required min="${todayStr()}" value="${p.date}"></div>
+    <button class="m-btn primary" type="submit">Verschieben</button>
+    <button type="button" class="m-link">Abbrechen</button></form>`);
+  const form = box.querySelector("form");
+  form.querySelector(".m-link").onclick = () => box.close();
+  form.onsubmit = e => {
+    e.preventDefault();
+    box.close();
+    kMove(id, form.querySelector("input").value);
+  };
+  box.showModal();
 }

@@ -33,7 +33,8 @@ function initCalendarControls() {
   const addBtn = document.getElementById("cal-add-workout-btn");
   if (addBtn) addBtn.addEventListener("click", () => {
     const goal = getPrimaryGoal();
-    openPlanEdit(null, { date: localDateStr(calFocusDay), goalId: goal ? goal.id : null });
+    if (mModernEnabled()) mdPlanDialog(localDateStr(calFocusDay), goal?.id);
+    else openPlanEdit(null, { date: localDateStr(calFocusDay), goalId: goal ? goal.id : null });
   });
 }
 

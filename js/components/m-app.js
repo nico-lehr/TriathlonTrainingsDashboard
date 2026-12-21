@@ -743,7 +743,11 @@ let mRenderTimer = null;
 function mScheduleRender() {
   if (!mActive()) return;
   clearTimeout(mRenderTimer);
-  mRenderTimer = setTimeout(renderMApp, 60);
+  // Beim Halten und Ziehen dürfen die Quell- und Zielkacheln nicht verschwinden.
+  mRenderTimer = setTimeout(() => {
+    if (typeof kDrag !== "undefined" && kDrag.s) mScheduleRender();
+    else renderMApp();
+  }, 60);
 }
 
 // Farbe der Safari-Leisten oben/unten an die dunkle Ansicht anpassen.
@@ -860,7 +864,15 @@ function mShow(page, detail = false) {
   if (page !== mState.page) {
     mState.anim = true;
     if (typeof mTrack === "function") mTrack("page", page);
-    if (page === "kalender" && !mState.calPicked) { mState.calWeek = null; mState.calMonth = null; } // Kalender öffnet immer ab heute
+    if (page === "kalender" && !mState.calPicked) {
+      mState.calWeek = null;
+      mState.calMonth = null;
+      if (mModernEnabled() && mState.homeWeek) {
+        mState.calFocus = mAddDays(mMonday(new Date()), 7 * mState.homeWeek);
+        mState.calWeek = mState.calFocus;
+        kSyncMonth(mState.calWeek);
+      }
+    }
   }
   if (mModernEnabled()) {
     mState.mdDetail = detail || (mState.calPicked && page === "kalender");
@@ -903,6 +915,21 @@ const M_TRACK_ACTS = { "coach-note": "coach-note", "coach-undo": "coach-undo", o
   "start-strength": "strength-start", "start-strength-now": "strength-start", "mob-claude": "mob-claude", "plan-new": "plan-new", plan: "plan-open",
   workout: "workout-open" };
 
+async function mSendCoachNote(startDate = null) {
+  if (mState.coachNote?.loading) return;
+  const text = mState.coachText.trim();
+  mState.coachNote = { loading: true };
+  renderMApp();
+  try {
+    const res = await replanFromCoachNote(text, startDate);
+    mState.coachNote = { reply: res.reply, hints: res.hints, undo: res.undo };
+    mState.coachText = "";
+  } catch (e) {
+    mState.coachNote = { error: typeof describeAiError === "function" && !/Ziel|Schreib|Trainingsregeln|Datum/.test(e.message || "") ? describeAiError(e) : (e.message || String(e)) };
+  }
+  renderMApp();
+}
+
 async function mAction(btn) {
   const act = btn.dataset.mAct;
   const id = btn.dataset.id;
@@ -917,6 +944,11 @@ async function mAction(btn) {
   }
   if (act === "home-week") {
     mState.homeWeek = Number(btn.dataset.week);
+    if (mState.page === "kalender") {
+      mState.calFocus = mAddDays(mMonday(new Date()), 7 * mState.homeWeek);
+      mState.calWeek = mState.homeWeek ? mState.calFocus : mDay(new Date());
+      kSyncMonth(mState.calWeek);
+    }
     const direction = btn.getAttribute("aria-label");
     renderMApp();
     const arrows = document.querySelectorAll(".md-week-nav button");
@@ -933,7 +965,11 @@ async function mAction(btn) {
   }
   else if (act === "plan-details" && id) mPlanSheet(id);
   else if (act === "plan-clear") { mState.planId = null; renderMApp(); }
-  else if (act === "plan-new") openPlanEdit(null, { date: btn.dataset.date || todayStr() });
+  else if (act === "plan-new") {
+    const date = btn.dataset.date || todayStr();
+    if (mModernEnabled()) mdPlanDialog(date);
+    else openPlanEdit(null, { date });
+  }
   else if (act === "workout") {
     const w = mAllWorkouts().find(x => String(x.file || x.id || "") === btn.dataset.file);
     if (w) openDetail(w);
@@ -942,40 +978,26 @@ async function mAction(btn) {
     mState.range = M_RANGES[(i + 1) % M_RANGES.length][0];
     renderMApp();
   } else if (act === "cal-day") {
-    const d = new Date(btn.dataset.date + "T12:00:00");
-    mState.calWeek = mDay(d); // Liste ab dem angetippten Tag
-    mState.calFocus = mMonday(d); // Wochenansicht am Computer
-    mState.calMonth = new Date(d.getFullYear(), d.getMonth(), 1);
-    if (mModernEnabled() && btn.classList.contains("md-day")) {
-      mState.mdDetail = true;
-      mState.calView = "week";
-    }
-    mState.calPicked = true;
-    if (mState.page !== "kalender") mShow("kalender"); else { mState.calPicked = false; renderMApp(); }
+    kSelectDay(btn.dataset.date, btn.classList.contains("md-day"));
   } else if (act === "month") {
     const m = mState.calMonth;
     mState.calMonth = new Date(m.getFullYear(), m.getMonth() + Number(btn.dataset.dir), 1);
+    if (mModernEnabled()) {
+      const now = mDay(new Date());
+      mState.calWeek = now.getFullYear() === mState.calMonth.getFullYear() && now.getMonth() === mState.calMonth.getMonth() ? now : mState.calMonth;
+      kSetDay(mState.calWeek);
+    }
     renderMApp();
   } else if (act === "week") {
     const today = mDay(new Date());
     mState.calWeek = mAddDays(mState.calWeek, 7 * Number(btn.dataset.dir));
     // zurück nie vor heute - außer man war schon (per Tipp auf einen Tag) davor
-    if (Number(btn.dataset.dir) < 0 && mState.calWeek < today && mAddDays(mState.calWeek, 7) >= today) mState.calWeek = today;
+    if (!mModernEnabled() && Number(btn.dataset.dir) < 0 && mState.calWeek < today && mAddDays(mState.calWeek, 7) >= today) mState.calWeek = today;
     mState.calMonth = new Date(mState.calWeek.getFullYear(), mState.calWeek.getMonth(), 1);
+    if (mModernEnabled()) kSetDay(mState.calWeek);
     renderMApp();
   } else if (act === "coach-note") {
-    if (typeof replanFromCoachNote !== "function" || (mState.coachNote && mState.coachNote.loading)) return;
-    const text = mState.coachText.trim();
-    mState.coachNote = { loading: true };
-    renderMApp();
-    try {
-      const res = await replanFromCoachNote(text);
-      mState.coachNote = { reply: res.reply, hints: res.hints, undo: res.undo };
-      mState.coachText = "";
-    } catch (e) {
-      mState.coachNote = { error: typeof describeAiError === "function" && !/Ziel|Schreib|Trainingsregeln/.test(e.message || "") ? describeAiError(e) : (e.message || String(e)) };
-    }
-    renderMApp();
+    await mSendCoachNote();
   } else if (act === "mr-ok") {
     if (typeof dismissMorningReport === "function") dismissMorningReport();
     renderMApp();
@@ -1337,7 +1359,7 @@ function mInitPullToRefresh() {
   };
   const hide = () => show(-60, text.textContent, "settle");
   const allowed = target => mActive() && !mState.classic && !busy && window.scrollY <= 0
-    && target.closest && target.closest("#m-body") && !target.closest("input, textarea, select, .m-cal, .table-scroll")
+    && target.closest && target.closest("#m-body") && !target.closest("input, textarea, select, .m-cal, .table-scroll, [data-k-drag]")
     && !document.body.classList.contains("m-sheet-open") && !mDialogVisible();
   document.addEventListener("touchstart", e => {
     startY = e.touches.length === 1 && allowed(e.target) ? e.touches[0].clientY : null;
