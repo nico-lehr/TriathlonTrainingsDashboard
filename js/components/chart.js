@@ -84,6 +84,10 @@ function drawMiniLine(hostEl, points, opts) {
   const y = v => opts.invert ? padT + (v - minV) / (maxV - minV) * innerH : padT + innerH - (v - minV) / (maxV - minV) * innerH;
 
   const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, width: "100%", height: H, class: "chart-enter" });
+  // opts.shade: [[ersterIndex, letzterIndex], …] farbig hinterlegen (Belastungsabschnitte)
+  (opts.shade || []).forEach(([a, b]) => {
+    svg.appendChild(svgEl("rect", { x: x(a), y: padT, width: Math.max(2, x(b) - x(a)), height: innerH, rx: 3, class: "chart-shade" }));
+  });
   [minV, maxV].forEach(v => {
     const yy = y(v);
     svg.appendChild(svgEl("line", { x1: padL, x2: W - padR, y1: yy, y2: yy, class: "grid-line" }));
