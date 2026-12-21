@@ -173,6 +173,7 @@ function closeDetail(fromHistory = false) {
 function openDetail(w) {
   const body = document.getElementById("modal-body");
   detailWorkout = w;
+  workDetailWhole = false;
   body.innerHTML = buildWorkoutDetailHtml(w);
   document.getElementById("wd-bar-title").textContent = w.title || w.name || w.sport || "Training";
   document.getElementById("wd-compare").hidden = !w.file;
@@ -200,8 +201,12 @@ document.addEventListener("toggle", e => {
   if (e.target && e.target.classList && e.target.classList.contains("wd-more-stats")) workoutMoreStatsOpen = e.target.open;
 }, true);
 
-function buildWorkoutDetailHtml(w) {
-  const stream = w.stream;
+function buildWorkoutDetailHtml(whole) {
+  // w: die Einheit, aus der die Kennzahlen kommen - bei Intervallen nur die
+  // Belastungsabschnitte (js/analytics/work-segments.js), außer "Ganze
+  // Einheit" ist gewählt. whole: immer die komplette Aufzeichnung.
+  const w = workDetailView(whole);
+  const stream = whole.stream;
   // Indoor/virtuell: Distanz und Geschwindigkeit stammen von der Plattform und
   // sind nicht mit Outdoor vergleichbar - deshalb werden sie als "(virtuell)"
   // gekennzeichnet und die Leistung nach vorne gezogen (siehe unten).
@@ -258,7 +263,7 @@ function buildWorkoutDetailHtml(w) {
 
   // Einordnung der Werte (js/analytics/metric-insights.js): unter dem
   // passenden Diagramm; was kein Diagramm hat, steht danach gesammelt.
-  const insights = typeof workoutMetricInsights === "function" ? workoutMetricInsights(w) : [];
+  const insights = typeof workoutMetricInsights === "function" ? workoutMetricInsights(whole, null, null, { whole: !w._work }) : [];
   const shownCharts = new Set();
   const mi = chart => { shownCharts.add(chart); return metricInsightsHtml(insights.filter(x => x.chart === chart)); };
 
@@ -282,16 +287,19 @@ function buildWorkoutDetailHtml(w) {
   // Detailansicht mit 15+ Kacheln wie ein Overload. Wichtig = Dauer, Distanz,
   // Ø HF, Pace; ohne Strecke (Mobility/Kraft) Load + Kalorien statt Distanz/Pace;
   // Indoor-Rad Leistung statt der virtuellen Distanz/Geschwindigkeit.
-  const tile = (l, v, style = "") => `<div class="st"><div class="l">${l}</div><div class="v"${style ? ` style="${style}"` : ""}>${v}</div></div>`;
+  const total = l => (w._work && /^(Höhenmeter|Load|Kalorien|Trainingseffekt|Ø Atemfrequenz)/.test(l) ? `${l} (ganze Einheit)` : l);
+  const tile = (l, v, style = "") => `<div class="st"><div class="l">${total(l)}</div><div class="v"${style ? ` style="${style}"` : ""}>${v}</div></div>`;
   const tiles = [];
   const add = (key, l, v, style) => tiles.push({ key, html: tile(l, v, style) });
-  add("dauer", `Dauer${w.moving_time_min ? " / in Bewegung" : ""}`, `${w.duration_min != null ? fmtNum(w.duration_min, 0) + " min" : "–"}${w.moving_time_min ? ` / ${fmtNum(w.moving_time_min, 0)} min` : ""}`);
+  if (w._work) add("dauer", w._work.mode === "swim" ? "Zeit im Wasser" : "Dauer", `${fmtDurationClock(w._work.dur_s)} min`);
+  else add("dauer", `Dauer${w.moving_time_min ? " / in Bewegung" : ""}`, `${w.duration_min != null ? fmtNum(w.duration_min, 0) + " min" : "–"}${w.moving_time_min ? ` / ${fmtNum(w.moving_time_min, 0)} min` : ""}`);
   if (!noRoute) add("distanz", `Distanz${indoor ? " (virtuell)" : ""}`, w.distance_km != null ? fmtNum(w.distance_km, 2) + " km" : "–");
   add("hf", "Ø HF / Max HF", `${w.avg_hr ?? "–"} / ${w.max_hr ?? "–"}`);
   if (!noRoute) add("pace", indoor ? "Geschwindigkeit (virtuell)" : "Pace / Speed", paceOrSpeed);
   if (!indoor && !noRoute) add("hm", `Höhenmeter${w.elevation_gain_m == null && effectiveElevationGainM(w) != null ? " (nachgetragen)" : ""}`, effectiveElevationGainM(w) != null ? Math.round(effectiveElevationGainM(w)) + " m" : "–");
   add("load", "Load", w.training_load != null ? fmtNum(w.training_load, 0) : "–");
   add("kcal", "Kalorien", w.calories != null ? Math.round(w.calories) + " kcal" : "–");
+  if (w._work && w._work.mode === "interval" && workPeakHr(w._work)) add("x", "Ø Pulsspitze je Abschnitt", `${workPeakHr(w._work)}`);
   extraStats.forEach(([l, v]) => add(l.startsWith("Ø Leistung") && !l.includes("pro kg") ? "power" : "x", l, v));
   add("datei", "Datei", escapeHtml(w.file), "font-size:11px; font-weight:500; word-break:break-all;");
   const priority = noRoute ? ["dauer", "hf", "load", "kcal"]
@@ -310,6 +318,7 @@ function buildWorkoutDetailHtml(w) {
       <button type="button" class="wd-compare-btn" data-file="${encodeURIComponent(w.file)}" title="Diese Einheit mit anderen vergleichen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5h16M7 16V9M12 16V5M17 16v-4"/></svg><span>Vergleichen</span></button>
     </div>
     <p class="modal-sub">${w._date ? fmtDateFull(w._date) + " · " + w._date.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) + " Uhr" : ""}</p>
+    ${buildWorkoutScopeHtml(whole)}
     ${statTilesHtml}
     <div class="modal-charts">
       <div>
@@ -327,16 +336,58 @@ function buildWorkoutDetailHtml(w) {
       ${hasVr ? `<div><h4>Vertikales Verhältnis-Verlauf</h4><div class="chart-wrap wd-vr-chart"></div>${mi("vr")}</div>` : ""}
       ${missingRunDynamics ? `<p class="empty-note" style="padding:4px 0 0;">Leistung, Bodenkontaktzeit und vertikales Verhältnis sind in dieser Aufzeichnung nicht enthalten — dafür braucht die Uhr einen kompatiblen Brustgurt (z.B. HRM-Pro Plus) oder einen Running-Dynamics-Pod bzw. eine Laufleistungs-Quelle.</p>` : ""}
       <div><h4>Herzfrequenzprofil</h4><div class="chart-wrap wd-hrprofile-chart"></div>${mi("hrprofile")}</div>
-      <div><h4>Belastungsprofil</h4><div class="chart-wrap wd-radar-chart"></div></div>
+      <div><h4>Belastungsprofil${w._work ? " (ganze Einheit)" : ""}</h4><div class="chart-wrap wd-radar-chart"></div></div>
       ${(() => { const rest = insights.filter(x => !shownCharts.has(x.chart)); return rest.length ? `<div><h4>Weitere Werte eingeordnet</h4>${metricInsightsHtml(rest)}</div>` : ""; })()}
     </div>
-    ${buildWorkoutFeelCheckHtml(w)}
-    ${buildWorkoutLapsHtml(w)}
-    ${buildWorkoutLoadStatsHtml(w)}
-    ${buildWorkoutEquipmentHtml(w)}
-    ${buildWorkoutRatingHtml(w)}
-    ${buildWorkoutAnalysisHtml(w)}`;
+    ${buildWorkoutFeelCheckHtml(whole)}
+    ${buildWorkoutLapsHtml(whole)}
+    ${buildWorkoutLoadStatsHtml(whole)}
+    ${buildWorkoutEquipmentHtml(whole)}
+    ${buildWorkoutRatingHtml(whole)}
+    ${buildWorkoutAnalysisHtml(whole)}`;
 }
+
+/* ---------- Nur Belastung / ganze Einheit ---------- */
+
+// Umschalter über den Kacheln. Standard ist immer "Nur Belastung"; die Wahl
+// gilt, bis die nächste Einheit geöffnet wird.
+let workDetailWhole = false;
+
+function workDetailView(w) {
+  return workDetailWhole || typeof workView !== "function" ? w : workView(w);
+}
+
+function buildWorkoutScopeHtml(w) {
+  const work = typeof workSegments === "function" ? workSegments(w) : null;
+  if (!work) return "";
+  const swim = work.mode === "swim";
+  const btn = (whole, text) => `<button type="button" class="chip${workDetailWhole === whole ? " active" : ""}" data-whole="${whole ? 1 : ""}" aria-pressed="${workDetailWhole === whole}">${text}</button>`;
+  const out = swim ? "Pausen am Beckenrand zählen nicht mit."
+    : sportGroup(w.sport) === "Schwimmen" ? "Einschwimmen, Ausschwimmen und Pausen zählen nicht mit."
+    : sportGroup(w.sport) === "Rad" ? "Einrollen, Ausrollen und lockere Teile zählen nicht mit."
+    : "Einlaufen, Auslaufen und Erholung zählen nicht mit.";
+  const how = work.source === "stream" ? " Automatisch aus Tempo bzw. Leistung und Puls erkannt." : "";
+  return `
+    <div class="wd-scope" data-file="${encodeURIComponent(w.file)}">
+      <div class="wd-scope-btns" role="group" aria-label="Welcher Teil wird ausgewertet?">${btn(false, swim ? "Ohne Pausen" : "Nur Belastung")}${btn(true, "Ganze Einheit")}</div>
+      <p>${workDetailWhole ? "Durchschnitt über alles, mit Pausen und lockeren Teilen." : `<b>${escapeHtml(work.label)}</b> · ${out}${how}`}</p>
+    </div>`;
+}
+
+document.addEventListener("click", e => {
+  const btn = e.target && e.target.closest ? e.target.closest(".wd-scope button") : null;
+  if (!btn) return;
+  const file = decodeURIComponent(btn.closest(".wd-scope").dataset.file);
+  const host = btn.closest("#modal-body, .cal-day-item-body");
+  const w = ALL.find(x => x.file === file) || (detailWorkout && detailWorkout.file === file ? detailWorkout : null);
+  if (!host || !w) return;
+  flushPendingNoteSaves(); // die Ansicht wird neu gebaut - getippte Notiz vorher sichern
+  workDetailWhole = !!btn.dataset.whole;
+  host.innerHTML = buildWorkoutDetailHtml(w);
+  renderWorkoutDetailCharts(w, host);
+  const cmp = host.querySelector(".wd-compare-btn");
+  if (cmp) cmp.addEventListener("click", () => { if (typeof openComparePicker === "function") openComparePicker(w); });
+});
 
 // Einordnung eines Werts: Bereich (Balken mit Farbbereichen + Markierung),
 // Vergleich mit früheren Einheiten und aufklappbar Erklärung + Tipp.
@@ -593,7 +644,11 @@ function buildWorkoutLapsHtml(w) {
   };
   const hasPower = laps.some(l => l.power), hasHr = laps.some(l => l.hr), hasDist = laps.some(l => l.dist_m);
   const dist = m => (!m ? "–" : m >= 1000 ? `${fmtNum(m / 1000, 2)} km` : `${Math.round(m)} m`);
-  const rows = laps.map(l => `<tr class="${l.intensity === "rest" || l.intensity === "recovery" ? "wd-lap-rest" : ""}">
+  // Ausgewertete Runden hervorheben, alles andere grau
+  const work = typeof workSegments === "function" ? workSegments(w) : null;
+  const counted = l => work.segments.some(s => l.start_s >= s.start_s - 1 && l.start_s < s.end_s - 1);
+  const isRest = l => (work && work.source === "laps" && l.start_s != null ? !counted(l) : l.intensity === "rest" || l.intensity === "recovery");
+  const rows = laps.map(l => `<tr class="${isRest(l) ? "wd-lap-rest" : ""}">
       <td>${l.n}${WORKOUT_LAP_LABELS[l.intensity] ? ` <small>${WORKOUT_LAP_LABELS[l.intensity]}</small>` : ""}</td>
       <td>${fmtDurationClock(l.dur_s || 0)}</td>
       ${hasDist ? `<td>${dist(l.dist_m)}</td><td>${pace(l.speed)}</td>` : ""}
@@ -641,7 +696,7 @@ function buildWorkoutAnalysisHtml(w) {
         </div>
       </div>
       ${state.error ? `<p class="goal-error">${escapeHtml(state.error)}</p>` : ""}
-      ${state.analysis && !state.loading && !(state.ctx >= (typeof WORKOUT_ANALYSIS_CTX !== "undefined" ? WORKOUT_ANALYSIS_CTX : 0)) ? `<p class="wd-analysis-old">Diese Auswertung stammt von vor einem Update und kennt noch nicht alles, was der Coach heute sieht (z. B. die Einordnung deiner Messwerte). Tippe auf „Neu auswerten“ für eine genauere Rückmeldung.</p>` : ""}
+      ${state.analysis && !state.loading && !(state.ctx >= workoutAnalysisCtxNeeded(w)) ? `<p class="wd-analysis-old">Diese Auswertung stammt von vor einem Update und kennt noch nicht alles, was der Coach heute sieht (z. B. die Einordnung deiner Messwerte). Tippe auf „Neu auswerten“ für eine genauere Rückmeldung.</p>` : ""}
       ${state.analysis ? `<div class="goal-recommendation">${formatRecommendation(state.analysis)}</div>` : ""}
       ${typeof buildWorkoutLessonsHtml === "function" ? buildWorkoutLessonsHtml(w) : ""}
     </div>`;
@@ -677,12 +732,19 @@ function renderWorkoutDetailCharts(w, rootEl) {
 
   const fmtMin = t => { const m = Math.floor(t / 60), s = Math.round(t % 60); return `${m}:${String(s).padStart(2, "0")}`; };
 
+  // Belastungsabschnitte in den Verläufen farbig hinterlegen
+  const work = typeof workSegments === "function" ? workSegments(w) : null;
+  const shade = pts => (work ? work.segments : []).map(seg => {
+    const idx = pts.map((p, i) => (p.t >= seg.start_s - 1 && p.t <= seg.end_s + 1 ? i : -1)).filter(i => i >= 0);
+    return idx.length ? [idx[0], idx[idx.length - 1]] : null;
+  }).filter(Boolean);
+
   const hrHost = rootEl.querySelector(".wd-hr-chart");
   const hrPts = stream ? stream.t.map((t, i) => ({ t, y: stream.hr[i] })).filter(p => p.y != null) : [];
   const hrCoverage = stream ? hrPts.length / stream.t.length : 0;
   if (stream && hrPts.length >= 5 && hrCoverage >= 0.15) {
     drawMiniLine(hrHost, hrPts.map(p => ({ y: p.y, xLabel: fmtMin(p.t), tooltip: `<b>${fmtMin(p.t)}</b><br>${p.y} bpm` })),
-      { color: "var(--c-hr-max)", width: 600, height: 150, maxLabels: 6, fmtAxis: v => Math.round(v) });
+      { color: "var(--c-hr-max)", width: 600, height: 150, maxLabels: 6, shade: shade(hrPts), fmtAxis: v => Math.round(v) });
   } else if (stream && hrPts.length) {
     hrHost.innerHTML = `<p class='empty-note' style='padding:12px 0;'>Herzfrequenz war in dieser Aufzeichnung nur lückenhaft verfügbar (${hrPts.length} Messpunkte) — Ø ${w.avg_hr ?? "–"} bpm laut Gerät.</p>`;
   } else {
@@ -745,7 +807,7 @@ function renderWorkoutDetailCharts(w, rootEl) {
       drawMiniLine(paceHost, pts.map(p => ({
         y: p.y, xLabel: fmtMin(p.t),
         tooltip: `<b>${fmtMin(p.t)}</b><br>${invert ? secondsToPace(p.y) : fmtNum(p.y, 1)} ${unit}`
-      })), { color: "var(--c-rad)", width: 600, height: 150, maxLabels: 6, invert, fmtAxis: v => invert ? secondsToPace(v) : fmtNum(v, 1) });
+      })), { color: "var(--c-rad)", width: 600, height: 150, maxLabels: 6, shade: shade(pts), invert, fmtAxis: v => invert ? secondsToPace(v) : fmtNum(v, 1) });
     } else {
       paceHost.innerHTML = "<p class='empty-note' style='padding:12px 0;'>Keine Pace-/Speed-Daten für diese Einheit vorhanden.</p>";
     }
@@ -758,7 +820,7 @@ function renderWorkoutDetailCharts(w, rootEl) {
     const pts = stream.t.map((t, i) => ({ t, y: stream.alt[i] })).filter(p => p.y != null);
     drawMiniLine(rootEl.querySelector(".wd-alt-chart"), pts.map(p => ({
       y: p.y, xLabel: fmtMin(p.t), tooltip: `<b>${fmtMin(p.t)}</b><br>${fmtNum(p.y, 0)} m`
-    })), { color: "var(--c-sonstiges)", width: 600, height: 150, maxLabels: 6, fmtAxis: v => Math.round(v) + " m" });
+    })), { color: "var(--c-sonstiges)", width: 600, height: 150, maxLabels: 6, shade: shade(pts), fmtAxis: v => Math.round(v) + " m" });
   }
 
   // Schrittfrequenz- bzw. Trittfrequenz-Verlauf
@@ -766,7 +828,7 @@ function renderWorkoutDetailCharts(w, rootEl) {
     const pts = stream.t.map((t, i) => ({ t, y: stream.cad[i] })).filter(p => p.y != null);
     drawMiniLine(rootEl.querySelector(".wd-cad-chart"), pts.map(p => ({
       y: p.y, xLabel: fmtMin(p.t), tooltip: `<b>${fmtMin(p.t)}</b><br>${Math.round(p.y)} ${cadUnit}`
-    })), { color: "var(--c-schwimmen)", width: 600, height: 150, maxLabels: 6, fmtAxis: v => Math.round(v) });
+    })), { color: "var(--c-schwimmen)", width: 600, height: 150, maxLabels: 6, shade: shade(pts), fmtAxis: v => Math.round(v) });
   }
 
   // Leistungsverlauf (Watt)
@@ -774,7 +836,7 @@ function renderWorkoutDetailCharts(w, rootEl) {
     const pts = stream.t.map((t, i) => ({ t, y: stream.power[i] })).filter(p => p.y != null);
     drawMiniLine(rootEl.querySelector(".wd-power-chart"), pts.map(p => ({
       y: p.y, xLabel: fmtMin(p.t), tooltip: `<b>${fmtMin(p.t)}</b><br>${Math.round(p.y)} W`
-    })), { color: "var(--c-warn)", width: 600, height: 150, maxLabels: 6, fmtAxis: v => Math.round(v) + " W" });
+    })), { color: "var(--c-warn)", width: 600, height: 150, maxLabels: 6, shade: shade(pts), fmtAxis: v => Math.round(v) + " W" });
   }
 
   // Bodenkontaktzeit-Verlauf (ms)
@@ -782,7 +844,7 @@ function renderWorkoutDetailCharts(w, rootEl) {
     const pts = stream.t.map((t, i) => ({ t, y: stream.gct[i] })).filter(p => p.y != null);
     drawMiniLine(rootEl.querySelector(".wd-gct-chart"), pts.map(p => ({
       y: p.y, xLabel: fmtMin(p.t), tooltip: `<b>${fmtMin(p.t)}</b><br>${Math.round(p.y)} ms`
-    })), { color: "var(--c-laufen)", width: 600, height: 150, maxLabels: 6, fmtAxis: v => Math.round(v) + " ms" });
+    })), { color: "var(--c-laufen)", width: 600, height: 150, maxLabels: 6, shade: shade(pts), fmtAxis: v => Math.round(v) + " ms" });
   }
 
   // Vertikales-Verhältnis-Verlauf (%)
@@ -790,7 +852,7 @@ function renderWorkoutDetailCharts(w, rootEl) {
     const pts = stream.t.map((t, i) => ({ t, y: stream.vr[i] })).filter(p => p.y != null);
     drawMiniLine(rootEl.querySelector(".wd-vr-chart"), pts.map(p => ({
       y: p.y, xLabel: fmtMin(p.t), tooltip: `<b>${fmtMin(p.t)}</b><br>${fmtNum(p.y, 1)} %`
-    })), { color: "var(--c-tsb-neg)", width: 600, height: 150, maxLabels: 6, fmtAxis: v => fmtNum(v, 1) + "%" });
+    })), { color: "var(--c-tsb-neg)", width: 600, height: 150, maxLabels: 6, shade: shade(pts), fmtAxis: v => fmtNum(v, 1) + "%" });
   }
 
   const hrProfileHost = rootEl.querySelector(".wd-hrprofile-chart");
@@ -813,7 +875,11 @@ function renderWorkoutDetailCharts(w, rootEl) {
 let wdHrProfileGradientCounter = 0;
 
 function renderWorkoutHrProfile(w, host) {
-  const profile = computeWorkoutHrProfile(w, ALL);
+  // Bei Intervallen nur der Puls in der Belastung; reichen die Messpunkte
+  // dafür nicht (sehr kurze Intervalle), die ganze Einheit.
+  const view = workDetailView(w);
+  const own = view._work ? computeWorkoutHrProfile(view, ALL.map(o => workView(o))) : null;
+  const profile = own || computeWorkoutHrProfile(w, ALL);
   if (!profile) { host.innerHTML = "<p class='empty-note' style='padding:12px 0;'>Zu wenig Puls-Streckendaten für ein Herzfrequenzprofil dieser Einheit.</p>"; return; }
 
   const { minHr, maxHr, binCount, ownDensity, compareDensity, variability, zoneLows } = profile;
@@ -851,6 +917,7 @@ function renderWorkoutHrProfile(w, host) {
   const legend = document.createElement("div");
   legend.className = "legend";
   legend.innerHTML = `<span class="item"><b>${variability}</b></span>` +
+    (view._work ? `<span class="item">${!own ? "ganze Einheit" : view._work.mode === "swim" ? "ohne Pausen" : "nur Belastung"}</span>` : "") +
     (compareDensity ? `<span class="item"><span class="swatch line" style="background:var(--text-muted)"></span>Ø ${comparisonGroupLabel(w)} sonst</span>` : "");
   host.appendChild(legend);
 }

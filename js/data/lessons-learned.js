@@ -111,28 +111,38 @@ function buildLessonFacts(w, all = lessonsAll()) {
     facts.push(`Plan: geplant war ${what} – ${planOutcomeText(p, o)}.`);
   });
 
+  // Intervalle/Schwellenblock: Werte nur aus der Belastung
+  safe(() => {
+    const text = typeof workSummaryText === "function" ? workSummaryText(w) : "";
+    if (text) facts.push(`Belastung (ohne Pausen und lockere Teile): ${text}.`);
+  });
+
   // Vergleich mit ähnlichen früheren Einheiten
   safe(() => {
     if (typeof findComparableWorkouts !== "function") return;
+    const v = typeof workView === "function" ? workView(w) : w;
     const before = all.filter(o => !o._date || !w._date || o._date < w._date);
-    const cmp = findComparableWorkouts(w, before);
+    // Bei Intervallen zählen nur die Belastungsabschnitte, und nur Einheiten
+    // mit ähnlichen Abschnitten sind ein Vergleich (work-segments.js).
+    let cmp = findComparableWorkouts(w, before);
+    if (typeof workView === "function") cmp = cmp.map(o => workView(o)).filter(o => sameWorkKind(v, o));
     if (cmp.length < 3) return;
     const bits = [];
-    const own = typeof paceOrSpeedSeconds === "function" ? paceOrSpeedSeconds(w) : null;
+    const own = typeof paceOrSpeedSeconds === "function" ? paceOrSpeedSeconds(v) : null;
     const avg = averageComparisonStat(cmp.map(o => ({ v: paceOrSpeedSeconds(o) })), "v");
     if (own != null && avg) {
       const pct = Math.round(((avg - own) / avg) * 100);
       bits.push(pct === 0 ? "gleiches Tempo" : `${Math.abs(pct)} % ${pct > 0 ? "schneller" : "langsamer"}`);
     }
     const hr = averageComparisonStat(cmp, "avg_hr");
-    if (hr != null && w.avg_hr != null) { const d = Math.round(w.avg_hr - hr); bits.push(`Puls ${d >= 0 ? "+" : ""}${d}`); }
-    const pwrKey = w.normalized_power_w != null ? "normalized_power_w" : "avg_power_w";
+    if (hr != null && v.avg_hr != null) { const d = Math.round(v.avg_hr - hr); bits.push(`Puls ${d >= 0 ? "+" : ""}${d}`); }
+    const pwrKey = v.normalized_power_w != null ? "normalized_power_w" : "avg_power_w";
     const pwr = averageComparisonStat(cmp, pwrKey);
-    if (pwr && w[pwrKey] != null) { const d = Math.round(((w[pwrKey] - pwr) / pwr) * 100); bits.push(`Leistung ${d >= 0 ? "+" : ""}${d} %`); }
+    if (pwr && v[pwrKey] != null) { const d = Math.round(((v[pwrKey] - pwr) / pwr) * 100); bits.push(`Leistung ${d >= 0 ? "+" : ""}${d} %`); }
     if (!bits.length) return;
     let verdict = "";
     const pace = own != null && avg ? (avg - own) / avg : null;
-    const dHr = hr != null && w.avg_hr != null ? w.avg_hr - hr : null;
+    const dHr = hr != null && v.avg_hr != null ? v.avg_hr - hr : null;
     if (pace != null && dHr != null) {
       if (pace >= 0.02 && dHr <= 1) verdict = " → effizienter als sonst (schneller bei gleichem/niedrigerem Puls)";
       else if (pace <= -0.02 && dHr >= 2) verdict = " → zäher als sonst (langsamer trotz höherem Puls)";
@@ -149,6 +159,7 @@ function buildLessonFacts(w, all = lessonsAll()) {
   // Negativer Split
   safe(() => {
     if (typeof computeNegSplitPercent !== "function") return;
+    if (typeof workSegments === "function" && workSegments(w)) return; // steht schon bei der Belastung
     const s = computeNegSplitPercent(w);
     if (s == null || Math.abs(s) < 1) return;
     facts.push(`Split: zweite Hälfte ${lessonsNum(Math.abs(s), 1)} % ${s > 0 ? "schneller (negativer Split)" : "langsamer (eingebrochen oder bewusst ausgelaufen)"}.`);

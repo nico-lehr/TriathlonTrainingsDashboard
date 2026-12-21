@@ -633,6 +633,13 @@ function buildWorkoutAnalysisContext(w, comparable) {
   if (w.feel != null) bits.push(`Gefühl (Uhr) ${Math.round(w.feel)}/100`);
   if (w.avg_temp_c != null) bits.push(`Temperatur Ø ${Math.round(w.avg_temp_c)} °C${w.avg_temp_c >= 25 ? " (warm - Puls höher als sonst normal)" : ""}`);
   lines.push(`Diese Einheit: ${bits.filter(Boolean).join(" | ")}`);
+  // Intervalle: maßgeblich sind die Werte der Belastungsabschnitte
+  const view = typeof workView === "function" ? workView(w) : w;
+  if (view._work) {
+    lines.push(`BELASTUNG (maßgeblich): ${workSummaryText(w)}. ${view._work.mode === "swim"
+      ? "Pausen am Beckenrand sind herausgerechnet; Dauer und Ø HF in der Zeile darüber enthalten sie noch."
+      : "Tempo, Puls und Leistung in der Zeile darüber sind Durchschnitte der GANZEN Einheit mit Ein-/Auslaufen und Pausen - damit NICHT bewerten, nur mit diesen Belastungswerten."}`);
+  }
   if (typeof ctxLapsLine === "function") {
     const lapLine = ctxLapsLine(w);
     if (lapLine) lines.push(lapLine);
@@ -657,15 +664,19 @@ function buildWorkoutAnalysisContext(w, comparable) {
   if (!comparable.length) lines.push("Vergleichsgruppe: keine ähnlichen früheren Einheiten - Auswertung nur aus dieser Einheit selbst.");
   else lines.push(`Vergleichsgruppe: ${comparable.length} ähnliche ${comparisonGroupLabel(w)}-Einheiten VOR dieser Einheit${spanBits.length ? " (" + spanBits.join("") + ")" : ""}${groupNote}`);
 
-  const avgPaceSec = averageComparisonStat(comparable.map(o => ({ v: paceOrSpeedSeconds(o) })), "v");
-  const thisPaceSec = paceOrSpeedSeconds(w);
+  // Tempo, Puls und Leistung nur mit gleichartigen Einheiten vergleichen
+  // (Intervalle mit ähnlichen Intervallen, Dauerläufe mit Dauerläufen).
+  const peers = typeof sameWorkKind === "function" ? comparable.map(o => workView(o)).filter(o => sameWorkKind(view, o)) : comparable;
+  if (comparable.length && !peers.length) lines.push("Für Tempo und Puls gibt es in der Vergleichsgruppe keine gleichartige Einheit (ähnliche Intervalle) - dazu keinen Vergleich ziehen.");
+  const avgPaceSec = averageComparisonStat(peers.map(o => ({ v: paceOrSpeedSeconds(o) })), "v");
+  const thisPaceSec = paceOrSpeedSeconds(view);
   const avgLines = [];
   if (indoor) {
     // Indoor: Leistungs-Delta statt Geschwindigkeits-Delta - das ist die
     // eigentliche Anpassung der Auswertung, km/h wären hier bedeutungslos.
-    const npKey = comparable.some(o => o.normalized_power_w != null) && w.normalized_power_w != null ? "normalized_power_w" : "avg_power_w";
-    const avgPower = averageComparisonStat(comparable, npKey);
-    const ownPower = w[npKey];
+    const npKey = peers.some(o => o.normalized_power_w != null) && view.normalized_power_w != null ? "normalized_power_w" : "avg_power_w";
+    const avgPower = averageComparisonStat(peers, npKey);
+    const ownPower = view[npKey];
     if (avgPower != null && ownPower != null) {
       const deltaPct = Math.round(((ownPower - avgPower) / avgPower) * 100);
       avgLines.push(`Ø ${npKey === "normalized_power_w" ? "NP" : "Leistung"} ${Math.round(avgPower)} W (diese Einheit ${deltaPct >= 0 ? "+" : ""}${deltaPct}%)`);
@@ -673,16 +684,16 @@ function buildWorkoutAnalysisContext(w, comparable) {
   } else if (avgPaceSec != null && thisPaceSec != null) {
     const deltaPct = Math.round(((thisPaceSec - avgPaceSec) / avgPaceSec) * -100); // positiv = schneller als Ø
     avgLines.push(`Ø Pace/Tempo ${secondsToPace(avgPaceSec)} (diese Einheit ${deltaPct >= 0 ? deltaPct + "% schneller" : Math.abs(deltaPct) + "% langsamer"})`);
-  } else if (comparable.some(o => o.speed_kmh != null) && w.speed_kmh != null) {
-    const avgSpeed = averageComparisonStat(comparable, "speed_kmh");
+  } else if (peers.some(o => o.speed_kmh != null) && view.speed_kmh != null) {
+    const avgSpeed = averageComparisonStat(peers, "speed_kmh");
     if (avgSpeed) {
-      const deltaPct = Math.round(((w.speed_kmh - avgSpeed) / avgSpeed) * 100);
+      const deltaPct = Math.round(((view.speed_kmh - avgSpeed) / avgSpeed) * 100);
       avgLines.push(`Ø Geschwindigkeit ${fmtNum(avgSpeed, 1)} km/h (diese Einheit ${deltaPct >= 0 ? "+" : ""}${deltaPct}%)`);
     }
   }
-  const avgHr = averageComparisonStat(comparable, "avg_hr");
-  if (avgHr != null && w.avg_hr != null) {
-    const deltaHr = Math.round(w.avg_hr - avgHr);
+  const avgHr = averageComparisonStat(peers, "avg_hr");
+  if (avgHr != null && view.avg_hr != null) {
+    const deltaHr = Math.round(view.avg_hr - avgHr);
     avgLines.push(`Ø HF ${Math.round(avgHr)} bpm (diese Einheit ${deltaHr >= 0 ? "+" : ""}${deltaHr})`);
   }
   const avgLoad = averageComparisonStat(comparable, "training_load");
@@ -690,7 +701,7 @@ function buildWorkoutAnalysisContext(w, comparable) {
   // Höhenmeter indoor weglassen: simuliert, also kein verwertbarer Vergleich.
   const avgElev = indoor ? null : averageComparisonStat(comparable, "elevation_gain_m");
   if (avgElev != null && effElev != null) avgLines.push(`Ø Höhenmeter ${Math.round(avgElev)} (diese Einheit ${Math.round(effElev)})`);
-  const cadLine = cadenceComparisonLine(w, comparable);
+  const cadLine = cadenceComparisonLine(view, peers);
   if (cadLine) avgLines.push(cadLine);
   if (avgLines.length) lines.push(avgLines.join(" | "));
 
@@ -701,7 +712,7 @@ function buildWorkoutAnalysisContext(w, comparable) {
   if (loadStats) {
     lines.push(`Trainingsbelastung: TRIMP ${loadStats.trimp} (${fmtNum(loadStats.trimpPerMin, 2)}/Min.) | Ø Herzfrequenzreserve ${fmtNum(loadStats.hrrPercent, 0)}% | Stress-Score ${loadStats.stressScore}`);
   }
-  const negSplit = computeNegSplitPercent(w);
+  const negSplit = view._work && view._work.mode === "interval" ? null : computeNegSplitPercent(w);
   if (negSplit != null) {
     lines.push(`Negativer Split: ${negSplit >= 0 ? "+" : ""}${fmtNum(negSplit, 1)}% (zweite Hälfte ${negSplit >= 0 ? "schneller" : "langsamer"} als erste)`);
   }

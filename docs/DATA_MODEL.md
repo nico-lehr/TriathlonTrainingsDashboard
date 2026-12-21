@@ -1148,6 +1148,27 @@ zurück statt erfundener Werte, wenn die nötigen Daten fehlen:
   auch nur eine Achse (z.B. Negativer Split ohne Streckendaten), wird das
   ganze Profil weggelassen statt eine Achse zu erfinden.
 
+## Belastungsabschnitte (`js/analytics/work-segments.js`)
+
+`workSegments(w)` sucht die Teile, in denen wirklich trainiert wurde, oder gibt
+`null` zurück (dann gilt die ganze Einheit). Nichts davon wird gespeichert, es
+wird aus `laps`/`stream` berechnet und je Einheit gemerkt. Reihenfolge:
+
+1. Runden mit Art (`warmup`/`cooldown`/`rest`/`recovery` gegen `interval`/`active`).
+   Lockere „aktive“ Runden fallen heraus; ein einzelner Block zählt nur, wenn er
+   mindestens zügig war (Schwellenpace/FTP/CSS im Profil, sonst Puls ab Zone 4).
+2. Von Hand gedrückte Runden: zwei Tempostufen, mindestens 15 % Unterschied.
+3. Zeitreihe (Laufen: Tempo, um die Steigung bereinigt; Rad: Watt, draußen nur bei
+   mindestens 3 gleich langen Abschnitten). Der Puls muss in den Abschnitten steigen.
+4. Schwimmen ohne erkannte Intervalle: alle Runden mit Strecke (`mode: "swim"`).
+   Ohne Pausenrunden der Uhr ist keine Trennung möglich.
+
+`workView(w)` ist eine Kopie mit denselben Feldnamen, Ø-Werte nur aus den
+Abschnitten, dazu `_work`. Load, Kalorien, Höhenmeter, Trainingseffekt und TRIMP
+bleiben Größen der ganzen Einheit, ebenso Listen, Kalender, Rekorde und VO2max.
+`sameWorkKind(a, b)` sorgt dafür, dass Puls und Tempo nur zwischen gleichartigen
+Einheiten verglichen werden.
+
 ## Leistungstests (`js/analytics/perf-tests.js`)
 
 Alle 8 Wochen ein Test je trainierter Ziel-Sportart: FTP-Test Rad (20 min, FTP = 95 %),

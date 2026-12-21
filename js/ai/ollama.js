@@ -552,7 +552,13 @@ async function replanFromCoachNote(note, startDate = null) {
 
 // Version des Auswertungs-Kontexts: ältere Auswertungen (ohne Zeitlinie,
 // Körperwerte, "seitdem absolviert") bekommen in der Ansicht einen Hinweis.
-const WORKOUT_ANALYSIS_CTX = 5; // 3: mit Einordnung der Messwerte (2.4.40); 4-5: Schwimm-Intervalle (3.3.0/3.3.1, in 3.3.2 zurückgenommen) - Wert bleibt, damit nicht jede Auswertung als veraltet gilt
+const WORKOUT_ANALYSIS_CTX = 6; // 6: Intervalle nur nach den Belastungsabschnitten (3.3.10), siehe workoutAnalysisCtxNeeded; 3: mit Einordnung der Messwerte (2.4.40); 4-5: Schwimm-Intervalle (3.3.0/3.3.1, in 3.3.2 zurückgenommen) - Wert bleibt, damit nicht jede Auswertung als veraltet gilt
+
+// Ab welchem Stand gilt eine gespeicherte Auswertung als aktuell? Stand 6 hat
+// nur Einheiten mit Belastungsabschnitten verändert, alle anderen bleiben gültig.
+function workoutAnalysisCtxNeeded(w) {
+  return typeof workSegments === "function" && workSegments(w) ? 6 : 5;
+}
 
 function workoutsBefore(w, all) {
   return w && w._date ? all.filter(o => !o._date || o._date < w._date) : all;

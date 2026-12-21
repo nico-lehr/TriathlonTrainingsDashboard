@@ -91,6 +91,8 @@ function chatWorkoutLine(w) {
   else if (w.speed_kmh != null && w.sport === "Rad") bits.push(`${chatNum(w.speed_kmh, 1)} km/h`);
   if (w.avg_power_w != null) bits.push(`Ø ${Math.round(w.avg_power_w)} W`);
   if (w.avg_hr != null) bits.push(`Ø HF ${w.avg_hr}`);
+  const work = typeof workSummaryText === "function" ? workSummaryText(w) : "";
+  if (work) bits.push(`davon nur die Belastung (maßgeblich): ${work}`);
   if (w.training_load != null) bits.push(`Load ${Math.round(w.training_load)}`);
   if (w.rpe != null) bits.push(`RPE ${chatNum(w.rpe, 0)}/10`);
   return `- ${bits.join(" · ")}`;

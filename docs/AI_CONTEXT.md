@@ -106,7 +106,10 @@ auch die im selben Detail-Modal ohnehin berechnete Trainingsbelastung
 (`js/analytics/workout-profile.js`) — dieselbe Berechnung, jetzt auch als
 KI-Kontext statt nur visuell in der Kachel/im Chart. Seit 3.0 auch die auf
 der Uhr eingetragene gefühlte Anstrengung (RPE), das Gefühl, die Temperatur
-und die Runden/Intervalle (`ctxLapsLine`, höchstens 16).
+und die Runden/Intervalle (`ctxLapsLine`, höchstens 16). Seit 3.3.10 steht bei
+Intervallen eine Zeile „BELASTUNG (maßgeblich)“ dabei (`workSummaryText`,
+`js/analytics/work-segments.js`); Tempo und Puls werden nur mit gleichartigen
+Einheiten verglichen.
 
 `buildCoachPrompt()`/`buildWorkoutAnalysisPrompt()` (`js/ai/prompts.js`)
 verpacken diesen Kontext zusammen mit einer kurzen System-Anweisung in den
