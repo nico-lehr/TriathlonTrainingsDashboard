@@ -305,9 +305,55 @@ test(".fit: Wiederholung steht hinter ihren Schritten und zeigt auf den ersten d
   ]);
 });
 
+test("Laufen nach Puls oder Pace je Trainingsart: locker Puls, Intervalle Pace", () => {
+  app.athleteProfile.runThresholdPace = "5:00";
+  app.athleteProfile.runTargetEasy = "hr";
+  app.athleteProfile.runTargetMid = "hr";
+  app.athleteProfile.runTargetHard = "pace";
+  // Standard-Schritte: harter Hauptsatz nach Pace, mittlerer nach Puls
+  assert.deepStrictEqual(defaults({ sport: "Laufen", duration_min: 45, intensity: "hart" })[1].steps[0].target, { kind: "pace_zone", zone: 5 });
+  assert.deepStrictEqual(defaults({ sport: "Laufen", duration_min: 45, intensity: "mittel" })[1].steps[0].target, { kind: "hr_zone", zone: 3 });
+  // eigene Schritte: Einlaufen Zone 2 (Pace) -> Puls, Intervalle Zone 5 (Puls) -> Pace
+  const pw = { sport: "Laufen", duration_min: 50, intensity: "hart", steps: [
+    { type: "warmup", duration_min: 15, target: { kind: "pace_zone", zone: 2 } },
+    { type: "repeat", count: 5, steps: [
+      { type: "interval", duration_min: 3, target: { kind: "hr_zone", zone: 5 } },
+      { type: "recovery", duration_min: 2, target: { kind: "none" } },
+    ] },
+    { type: "cooldown", duration_min: 10, target: { kind: "hr_zone", zone: 1 } },
+  ] };
+  const st = plain(app.plannedWorkoutSteps(pw));
+  assert.deepStrictEqual(st[0].target, { kind: "hr_zone", zone: 2 });
+  assert.deepStrictEqual(st[1].steps[0].target, { kind: "pace_zone", zone: 5 });
+  assert.deepStrictEqual(st[1].steps[1].target, { kind: "none" });
+  assert.deepStrictEqual(st[2].target, { kind: "hr_zone", zone: 1 });
+  assert.strictEqual(app.runByPace(), true);
+  assert.strictEqual(app.runByPace("leicht"), false);
+  // ohne Schwellenpace gibt es keine Pace - alles nach Puls
+  app.athleteProfile.runThresholdPace = null;
+  assert.deepStrictEqual(plain(app.plannedWorkoutSteps(pw))[1].steps[0].target, { kind: "hr_zone", zone: 5 });
+  assert.strictEqual(app.runByPace(), false);
+  delete app.athleteProfile.runTargetEasy;
+  delete app.athleteProfile.runTargetMid;
+  delete app.athleteProfile.runTargetHard;
+});
+
+test("Laufen nach: nicht je Trainingsart gewählt = alter gemeinsamer Schalter", () => {
+  app.athleteProfile.runThresholdPace = "5:00";
+  app.athleteProfile.runTarget = "pace";
+  assert.deepStrictEqual(["leicht", "mittel", "hart"].map(i => app.runTargetSetting(i)), ["pace", "pace", "pace"]);
+  app.athleteProfile.runTargetEasy = "hr";
+  assert.deepStrictEqual(["leicht", "mittel", "hart"].map(i => app.runTargetSetting(i)), ["hr", "pace", "pace"]);
+  delete app.athleteProfile.runTargetEasy;
+  delete app.athleteProfile.runTarget;
+  assert.deepStrictEqual(["leicht", "mittel", "hart"].map(i => app.runTargetSetting(i)), ["hr", "hr", "hr"]);
+  app.athleteProfile.runThresholdPace = null;
+});
+
 test(".fit: HF-/Leistungszone als Zonennummer, Pace-Zone als Tempobereich aus der Schwellenpace", () => {
   app.athleteProfile.runThresholdPace = "5:00"; // Z4 = 0,98-1,05 x 300 s/km = 4:54-5:15 /km
   app.athleteProfile.runTarget = "pace";
+  app.athleteProfile.runTargetMid = "hr"; // Zone 3 nach Puls, Zone 4 nach Pace
   const recs = plain(app.fitWorkoutStepRecords({ sport: "Laufen", steps: [
     { type: "interval", duration_min: 10, target: { kind: "hr_zone", zone: 3 } },
     { type: "interval", duration_min: 10, target: { kind: "power_zone", zone: 2 } },
@@ -318,6 +364,7 @@ test(".fit: HF-/Leistungszone als Zonennummer, Pace-Zone als Tempobereich aus de
   assert.strictEqual(recs[2].high, Math.round(1000 / 294 * 1000)); // schneller Rand 4:54 /km
   app.athleteProfile.runThresholdPace = null;
   delete app.athleteProfile.runTarget;
+  delete app.athleteProfile.runTargetMid;
 });
 
 test(".fit: eine Einheit ohne eigene Schritte heißt wie bisher nach ihrem Titel, Datei-CRC stimmt", () => {

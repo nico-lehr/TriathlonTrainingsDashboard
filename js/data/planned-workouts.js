@@ -304,7 +304,8 @@ const WORKOUT_STROKE_LABELS = { free: "Kraul", back: "Rücken", breast: "Brust",
    Einschwimmen, Technik oder Lauf-ABC, Hauptsatz als Wiederholung mit
    Pausen, Ausklang. Jeder Schritt hat einen kurzen Hinweis (note), den die
    Uhr anzeigt; Schwimmen hat Distanzen (25-m-Bahn) und den Schwimmstil.
-   Ziele: Laufen Pace-Zone (Schwellenpace im Profil) sonst Puls-Zone, Rad
+   Ziele: Laufen je Trainingsart Pace- oder Puls-Zone (Profil "Laufen
+   nach", Pace braucht die Schwellenpace), Rad
    Leistungszone (FTP im Profil) sonst Puls-Zone, Schwimmen Pace-Zone (CSS
    im Profil) sonst ohne Ziel. Steht im Titel/Text ein Satz wie "6×800 m"
    oder "5 x 4 min", wird genau der der Hauptsatz. Die Zeiten ergeben
@@ -316,19 +317,42 @@ function stepProfile() {
   return typeof athleteProfile !== "undefined" && athleteProfile ? athleteProfile : {};
 }
 
-// Laufen nach Pace nur, wenn im Profil ausdrücklich gewählt (und eine
-// Schwellenpace da ist). Standard ist Puls: Hitze, Höhenmeter und Untergrund
-// verändern die Pace, die Belastung zeigt der Puls.
-function runByPace() {
+// Laufen nach Puls oder Pace - je Trainingsart einstellbar (Profil
+// "Laufen nach": locker / mittel / hart). Welche Trainingsart ein Schritt
+// ist, sagt seine Zone: bis Zone 2 = locker, Zone 3 = mittel, ab Zone 4 =
+// hart (z. B. VO2max-Intervalle). Nicht gesetzt = wie der alte gemeinsame
+// Schalter runTarget (Standard Puls: Hitze, Höhenmeter und Untergrund
+// verändern die Pace, die Belastung zeigt der Puls). Pace nur mit
+// Schwellenpace im Profil.
+const RUN_TARGET_KEYS = { leicht: "runTargetEasy", mittel: "runTargetMid", hart: "runTargetHard" };
+
+function runZoneIntensity(zone) {
+  const z = Number(zone) || 0;
+  return z >= 4 ? "hart" : z === 3 ? "mittel" : "leicht";
+}
+
+// "pace" oder "hr" für eine Trainingsart (leicht/mittel/hart), so wie
+// eingestellt - ohne Blick auf die Schwellenpace (für die Anzeige).
+function runTargetSetting(intensity) {
   const prof = stepProfile();
-  return prof.runTarget === "pace" && !!prof.runThresholdPace;
+  const own = prof[RUN_TARGET_KEYS[intensity]];
+  const v = own === "pace" || own === "hr" ? own : prof.runTarget;
+  return v === "pace" ? "pace" : "hr";
+}
+
+// Wird diese Trainingsart wirklich nach Pace gelaufen? Ohne Argument:
+// irgendeine Trainingsart.
+function runByPace(intensity) {
+  if (!stepProfile().runThresholdPace) return false;
+  const list = intensity ? [intensity] : Object.keys(RUN_TARGET_KEYS);
+  return list.some(i => runTargetSetting(i) === "pace");
 }
 
 // Ziel-Zone als Target je Sportart (siehe oben).
 function stepTarget(sport, zone) {
   if (!zone) return { kind: "none" };
   const prof = stepProfile();
-  if (sport === "Laufen") return { kind: runByPace() ? "pace_zone" : "hr_zone", zone };
+  if (sport === "Laufen") return { kind: runByPace(runZoneIntensity(zone)) ? "pace_zone" : "hr_zone", zone };
   if (sport === "Rad") return { kind: prof.ftpWatts ? "power_zone" : "hr_zone", zone };
   // Schwimmen: bewusst ohne Tempo-Vorgabe - die Einheit steht in Metern,
   // die Intensität im Hinweis ("Gleichmäßig locker", "Zügig" ...).
@@ -664,9 +688,15 @@ function swimSteps(pw, d, intensity) {
 // eigene, sofern gültig, sonst die Standard-Schritte.
 function plannedWorkoutSteps(pw) {
   const steps = (pw.steps && validateWorkoutSteps(pw.steps).steps) || defaultWorkoutSteps(pw);
-  // Laufen nach Puls: auch eigene/vom Coach geschickte Schritte mit
-  // Pace-Zone bekommen dieselbe Zone als Puls-Zone.
-  if (!pw || pw.sport !== "Laufen" || runByPace()) return steps;
-  const hr = s => (s.target && s.target.kind === "pace_zone" ? { ...s, target: { kind: "hr_zone", zone: s.target.zone } } : s);
-  return steps.map(s => (s.type === "repeat" ? { ...s, steps: s.steps.map(hr) } : hr(s)));
+  // Laufen: auch eigene/vom Coach geschickte Schritte mit Puls- oder
+  // Pace-Zone bekommen die Art, die für ihre Trainingsart eingestellt ist
+  // (gleiche Zonennummer) - z. B. Einlaufen nach Puls, Intervalle nach Pace.
+  if (!pw || pw.sport !== "Laufen") return steps;
+  const fix = s => {
+    const t = s.target;
+    if (!t || (t.kind !== "pace_zone" && t.kind !== "hr_zone")) return s;
+    const kind = runByPace(runZoneIntensity(t.zone)) ? "pace_zone" : "hr_zone";
+    return kind === t.kind ? s : { ...s, target: { kind, zone: t.zone } };
+  };
+  return steps.map(s => (s.type === "repeat" ? { ...s, steps: s.steps.map(fix) } : fix(s)));
 }

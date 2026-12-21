@@ -4,7 +4,8 @@ const ATHLETE_PROFILE_KEY = "triathlon_dashboard_athlete_profile_v1";
 
 let athleteProfile = {
   ftpWatts: null, runThresholdPace: null, swimCss: null, weeklyHours: null,
-  runTarget: "hr", // Laufen auf der Uhr nach "hr" (Puls-Zonen, Standard - Hitze/Höhenmeter verfälschen die Pace) oder "pace" (Pace-Zonen, braucht runThresholdPace)
+  runTarget: "hr", // alter gemeinsamer Schalter Laufen nach "hr"/"pace" - gilt nur, wo unten nichts gewählt ist
+  runTargetEasy: null, runTargetMid: null, runTargetHard: null, // Laufen auf der Uhr nach "hr" (Puls) oder "pace" (Pace, braucht runThresholdPace) je Trainingsart: locker (bis Zone 2), mittel (Zone 3), hart (ab Zone 4) - siehe runTargetSetting() in planned-workouts.js
   experienceLevel: null, strongDiscipline: null, weakDiscipline: null, trainingDaysPerWeek: null,
   age: null, trainingDays: [], swimDays: [], longDays: [], typicalSessionMin: null,
   maxHr: null, restingHr: null, // für TRIMP/Herzfrequenzreserve in der Trainings-Detailansicht (js/analytics/workout-profile.js)

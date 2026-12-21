@@ -4,6 +4,15 @@ Jede Version hat hier einen Abschnitt `## <Versionsnummer>` (genau wie in der
 Datei `VERSION`). Der Text darunter erscheint auf GitHub als Release-Text und
 im Dashboard unter „Was ist neu?“. Neueste Version oben.
 
+## 3.3.9
+
+**Pace oder Puls je Trainingsart**
+
+- Unter Profil → Trainingswerte stellst du jetzt getrennt ein, wonach du läufst: lockere Läufe, Tempoläufe und harte Intervalle jeweils nach Puls oder Pace. So kannst du zum Beispiel Grundlagenläufe nach Puls und VO2max-Intervalle nach Pace laufen.
+- Die Uhr bekommt das pro Abschnitt: Bei einem Intervalltraining läufst du dich nach Puls ein, die Intervalle nach Pace und das Auslaufen wieder nach Puls.
+- Der KI-Coach schreibt die Zielbereiche im Plan passend dazu, also in Schlägen pro Minute oder in Minuten pro Kilometer.
+- Deine bisherige Einstellung bleibt für alle drei Arten erhalten, bis du etwas änderst. Pace braucht deine Schwellenpace im Profil, ohne sie gilt Puls.
+
 ## 3.3.8
 
 **Schneller planen und verschieben**

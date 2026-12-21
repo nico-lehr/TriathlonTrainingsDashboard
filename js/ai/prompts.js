@@ -97,10 +97,17 @@ function planVolumeRule() {
   return `- Umfang: Plane jede Woche auf ihren Zielumfang aus der Periodisierung - alle Minuten der Woche zusammen (schon absolviert/geplant + neu) mindestens 90 % davon, höchstens der Zielumfang selbst${hours}. Fehlen Minuten, verlängere lockere Einheiten${second}. Entlastungs-, Taper- und Erholungswochen bewusst beim (niedrigeren) Zielumfang lassen.`;
 }
 
-// Laufen nach Puls (Standard) oder Pace - Profil "Laufen nach" (athleteProfile.runTarget).
+// Laufen nach Puls (Standard) oder Pace - je Trainingsart einstellbar
+// (Profil "Laufen nach": athleteProfile.runTargetEasy/Mid/Hard, sonst runTarget).
 function runTargetRule() {
-  const pace = typeof runByPace === "function" ? runByPace() : false;
-  return pace ? "" : " Laufen: Ziel-Bereich IMMER als Puls (Zone und bpm), nie als Pace (min/km) - der Athlet läuft nach Puls, weil Hitze und Höhenmeter die Pace verfälschen.";
+  if (typeof runByPace !== "function") return " Laufen: Ziel-Bereich IMMER als Puls (Zone und bpm), nie als Pace (min/km) - der Athlet läuft nach Puls, weil Hitze und Höhenmeter die Pace verfälschen.";
+  const names = { leicht: "lockere Läufe und lockere Abschnitte (bis Zone 2)", mittel: "mittlere Läufe/Abschnitte (Zone 3, Tempo)", hart: "harte Läufe/Abschnitte (ab Zone 4, Schwelle, VO2max-Intervalle)" };
+  const all = ["leicht", "mittel", "hart"];
+  const pace = all.filter(i => runByPace(i));
+  if (!pace.length) return " Laufen: Ziel-Bereich IMMER als Puls (Zone und bpm), nie als Pace (min/km) - der Athlet läuft nach Puls, weil Hitze und Höhenmeter die Pace verfälschen.";
+  if (pace.length === all.length) return " Laufen: Ziel-Bereich als Pace (Zone und min/km).";
+  const by = i => `${names[i]} nach ${pace.includes(i) ? "Pace (Zone und min/km)" : "Puls (Zone und bpm)"}`;
+  return ` Laufen: der Athlet steuert je Trainingsart unterschiedlich - ${all.map(by).join(", ")}. Ziel-Bereiche genau so angeben, z.B. Einlaufen in bpm und harte Intervalle in min/km, wenn so eingestellt.`;
 }
 
 // gewünschter Meterbereich: swimMetersPer10Min()/swimMeterRange() in
@@ -203,7 +210,7 @@ ${modeInstruction}
 
 Regeln:
 - Sportart ausschließlich aus: ${sports.join(", ")}.
-- Rad/Laufen: Nutze für den Zielbereich (Herzfrequenz/Pace/Leistung) AUSSCHLIESSLICH die oben angegebenen Zonenwerte, erfinde selbst keine Zahlen. Sind keine Zonen angegeben, nur "leicht/mittel/hart" ohne Zahlen nennen.
+- Rad/Laufen: Nutze für den Zielbereich (Herzfrequenz/Pace/Leistung) AUSSCHLIESSLICH die oben angegebenen Zonenwerte, erfinde selbst keine Zahlen. Sind keine Zonen angegeben, nur "leicht/mittel/hart" ohne Zahlen nennen.${runTargetRule()}
 ${swimPlanRule()}
 ${typeof strengthPlanRule === "function" ? strengthPlanRule() : "- Bei Kraft: \"exercises\"-Array mit 3-6 konkreten Übungen."} Sonst (Schwimmen/Rad/Laufen) kein "exercises"-Feld.
 ${mobilityPlanRule()}

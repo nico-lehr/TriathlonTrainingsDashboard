@@ -942,7 +942,10 @@ function initCoach() {
     ["profile-birthdate", "birthDate", v => v || null],
     ["profile-ftp", "ftpWatts", v => v ? Number(v) : null],
     ["profile-run-pace", "runThresholdPace", v => v.trim() || null],
-    ["profile-run-target", "runTarget", v => (v === "pace" ? "pace" : "hr")],
+    // Laufen nach Puls oder Pace je Trainingsart (planned-workouts.js runTargetSetting)
+    ["profile-run-target-easy", "runTargetEasy", v => (v === "pace" ? "pace" : "hr")],
+    ["profile-run-target-mid", "runTargetMid", v => (v === "pace" ? "pace" : "hr")],
+    ["profile-run-target-hard", "runTargetHard", v => (v === "pace" ? "pace" : "hr")],
     ["profile-swim-pace", "swimCss", v => v.trim() || null],
     ["profile-weekly-hours", "weeklyHours", v => v ? Number(v) : null],
     ["profile-max-hr", "maxHr", v => v ? Number(v) : null],
@@ -953,6 +956,8 @@ function initCoach() {
   profileFields.forEach(([id, key, parse]) => {
     const input = document.getElementById(id);
     if (athleteProfile[key] != null) input.value = athleteProfile[key];
+    // Noch nicht je Trainingsart gewählt: den bisherigen gemeinsamen Schalter zeigen.
+    else if (/^runTarget/.test(key) && typeof runTargetSetting === "function") input.value = runTargetSetting({ runTargetEasy: "leicht", runTargetMid: "mittel", runTargetHard: "hart" }[key]);
     const commit = () => {
       const value = parse(input.value);
       if (athleteProfile[key] === value) return;
