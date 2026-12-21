@@ -4,6 +4,15 @@ Jede Version hat hier einen Abschnitt `## <Versionsnummer>` (genau wie in der
 Datei `VERSION`). Der Text darunter erscheint auf GitHub als Release-Text und
 im Dashboard unter „Was ist neu?“. Neueste Version oben.
 
+## 3.4.0
+
+**Messwerte übereinander vergleichen**
+
+- In jedem Training gibt es jetzt „Messwerte vergleichen“: Lege Puls, Pace, Höhe, Leistung, Schrittfrequenz und weitere Werte in ein gemeinsames Diagramm oder zeige sie untereinander. Bis zu vier Werte gleichzeitig.
+- Tippe oder fahre ins Diagramm: Du siehst alle Werte an genau dieser Stelle, mit Zeit und Strecke.
+- Mit den zwei Punkten unter dem Diagramm zoomst du hinein, zum Beispiel auf ein einzelnes Intervall. Die Durchschnitte gelten dann nur für diesen Ausschnitt.
+- Deine Auswahl bleibt auf dem Gerät gespeichert.
+
 ## 3.3.10
 
 **Intervalle: Es zählt nur, was du wirklich trainiert hast**

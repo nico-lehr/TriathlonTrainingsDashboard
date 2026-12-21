@@ -1940,6 +1940,67 @@
   .wd-more-stats[open] summary::after { transform: rotate(90deg); }
   .wd-more-stats .modal-stats { margin: 8px 0 0; }
 
+  /* "Messwerte vergleichen" (js/components/metric-overlay.js): jeder Messwert
+     behält immer seine Farbe, Höhe ist bewusst grau (Gelände = Hintergrund). */
+  .mo {
+    --mo-hr: #e34948; --mo-pace: #2a78d6; --mo-alt: #8a8880; --mo-power: #d99400;
+    --mo-cad: #159a6a; --mo-sl: #eb6834; --mo-gct: #6a4ce2; --mo-vr: #d6489a;
+    margin-bottom: 22px; border: 1px solid var(--border); border-radius: 14px; padding: 0 14px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) .mo {
+      --mo-hr: #e66767; --mo-pace: #3987e5; --mo-alt: #8d8b84; --mo-power: #d28e05;
+      --mo-cad: #199e70; --mo-sl: #d95926; --mo-gct: #9887ef; --mo-vr: #e24d8b;
+    }
+  }
+  :root[data-theme="dark"] .mo, html:not(.m-modern) body.m-graphit .mo, html.md-dark .mo {
+    --mo-hr: #e66767; --mo-pace: #3987e5; --mo-alt: #8d8b84; --mo-power: #d28e05;
+    --mo-cad: #199e70; --mo-sl: #d95926; --mo-gct: #9887ef; --mo-vr: #e24d8b;
+  }
+  .mo > summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 0; }
+  .mo > summary::-webkit-details-marker { display: none; }
+  .mo > summary b { display: block; font-size: 14px; font-weight: 640; }
+  .mo > summary small { display: block; font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+  .mo > summary::after { content: "›"; font-size: 20px; line-height: 1; color: var(--text-muted); transition: transform .2s ease; }
+  .mo[open] > summary::after { transform: rotate(90deg); }
+  .mo-body { padding-bottom: 14px; }
+  .mo-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .mo-chip {
+    font-family: inherit; font-size: 12.5px; color: var(--text-muted); background: none; cursor: pointer;
+    border: 1px solid var(--border); border-radius: 999px; padding: 6px 11px; min-height: 34px;
+    display: inline-flex; align-items: center; gap: 6px;
+  }
+  .mo-chip i { width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--mo-c); box-sizing: border-box; flex: none; }
+  .mo-chip b { color: var(--text-primary); font-weight: 640; font-variant-numeric: tabular-nums; }
+  .mo-chip b:empty { display: none; }
+  .mo-chip.on { color: var(--text-secondary); background: color-mix(in srgb, var(--mo-c) 14%, transparent); border-color: color-mix(in srgb, var(--mo-c) 45%, transparent); }
+  .mo-chip.on i { background: var(--mo-c); }
+  .mo-chip:disabled { cursor: default; }
+  .mo-chip:disabled:not(.on) { opacity: .45; }
+  .mo-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin: 12px 0 8px; }
+  .mo-pos { font-size: 12.5px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+  .mo-plot { touch-action: pan-y; cursor: crosshair; user-select: none; -webkit-user-select: none; min-height: 120px; }
+  .mo-plot svg { display: block; max-width: 100%; }
+  .mo-plot .axis-label { font-size: 11px; }
+  .mo-plot .mo-name { fill: var(--text-secondary); font-weight: 640; }
+  .mo-plot:focus { outline: none; }
+  .mo-plot:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
+  .mo-line { fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .mo-back { stroke-width: 1; opacity: .7; }
+  .mo-area { opacity: .16; }
+  .mo-hair { stroke: var(--text-muted); stroke-width: 1; }
+  .mo-dot { stroke: var(--surface-1); stroke-width: 2; }
+  .mo-zoom { display: flex; align-items: center; gap: 22px; margin: 8px 12px 0; min-height: 40px; }
+  .mo-track { position: relative; flex: 1; height: 8px; border-radius: 4px; background: var(--grid); }
+  .mo-window { position: absolute; top: -8px; bottom: -8px; touch-action: none; cursor: grab; }
+  .mo-window::before { content: ""; position: absolute; inset: 8px 0; background: var(--accent); opacity: .55; border-radius: 4px; }
+  .mo-handle { position: absolute; top: 50%; width: 40px; height: 40px; margin: -20px 0 0 -20px; padding: 0; background: none; border: none; touch-action: none; cursor: ew-resize; }
+  .mo-handle::before { content: ""; position: absolute; left: 11px; top: 11px; width: 18px; height: 18px; border-radius: 50%; box-sizing: border-box; background: var(--surface-1); border: 3px solid var(--accent); }
+  .mo-handle:focus-visible { outline: 2px solid var(--accent); border-radius: 50%; }
+  .mo-reset { font-family: inherit; font-size: 12.5px; font-weight: 600; color: var(--accent); background: none; border: none; padding: 8px 0; min-height: 40px; cursor: pointer; }
+  .mo-reset[hidden] { display: none; }
+  .mo-note { font-size: 12px; line-height: 1.45; color: var(--text-muted); margin: 6px 0 0; }
+
   .modal-charts { display: grid; gap: 18px; }
 
   .modal-charts h4 { font-size: 12.5px; font-weight: 620; margin: 0 0 8px; color: var(--text-secondary); }

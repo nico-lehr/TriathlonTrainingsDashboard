@@ -320,6 +320,7 @@ function buildWorkoutDetailHtml(whole) {
     <p class="modal-sub">${w._date ? fmtDateFull(w._date) + " · " + w._date.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) + " Uhr" : ""}</p>
     ${buildWorkoutScopeHtml(whole)}
     ${statTilesHtml}
+    ${typeof buildMetricOverlayHtml === "function" ? buildMetricOverlayHtml(whole) : ""}
     <div class="modal-charts">
       <div>
         <h4>Herzfrequenz-Verlauf</h4>
@@ -854,6 +855,8 @@ function renderWorkoutDetailCharts(w, rootEl) {
       y: p.y, xLabel: fmtMin(p.t), tooltip: `<b>${fmtMin(p.t)}</b><br>${fmtNum(p.y, 1)} %`
     })), { color: "var(--c-tsb-neg)", width: 600, height: 150, maxLabels: 6, shade: shade(pts), fmtAxis: v => fmtNum(v, 1) + "%" });
   }
+
+  if (typeof renderMetricOverlay === "function") renderMetricOverlay(w, rootEl);
 
   const hrProfileHost = rootEl.querySelector(".wd-hrprofile-chart");
   if (hrProfileHost) renderWorkoutHrProfile(w, hrProfileHost);
