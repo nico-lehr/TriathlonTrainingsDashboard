@@ -94,7 +94,7 @@ function buildMorningContext(w, plan) {
   }
   const yKey = planShiftDay(todayKey, -1);
   const yesterday = (typeof DATA !== "undefined" ? DATA : []).filter(x => x._date && localDateStr(x._date) === yKey);
-  lines.push(`Gestern trainiert: ${yesterday.length ? yesterday.map(x => `${x.sport} ${Math.round(x.duration_min || 0)} min${x.training_load != null ? `, Load ${Math.round(x.training_load)}` : ""}`).join("; ") : "nichts"}`);
+  lines.push(`Gestern trainiert: ${yesterday.length ? yesterday.map(x => ctxTrainingLine(x)).join("; ") : "nichts"}`);
   lines.push(`Heute geplant: ${plan.length ? plan.map(p => `${p.sport} „${p.title || p.sport}“, ${p.duration_min} min, ${p.intensity || "Intensität offen"}${p.description ? ` – ${String(p.description).slice(0, 120)}` : ""}`).join("; ") : "nichts (Ruhetag)"}`);
   const pc = typeof currentPlanCheckEntry === "function" ? currentPlanCheckEntry() : null;
   if (pc && pc.items && pc.items.length) lines.push(`Der Plan-Check hat heute schon geändert: ${pc.items.map(i => `${i.day}: ${i.text}`).join("; ")}`);

@@ -201,6 +201,11 @@ function ctxGarminMetricsLine(daily, metrics, todayKey) {
   return bits.length ? `Kennwerte der Uhr: ${bits.join(" | ")}` : "";
 }
 
+function ctxContinuousBands(w, profile, workouts) {
+  if (typeof workSegments === "function" && workSegments(w, profile)) return null;
+  return ctxHrBands(w, profile, workouts);
+}
+
 // Gefühlte Anstrengung (RPE 1-10, Gefühl 0-100) der letzten Einheiten, mit
 // Abgleich gegen den Puls: fühlt sich locker gelaufener Puls hart an, ist das
 // ein frühes Müdigkeitszeichen.
@@ -212,7 +217,8 @@ function ctxRpeLine(workouts, profile, todayKey, max = 8) {
   const feel = v => (v == null ? "" : v >= 75 ? ", Gefühl sehr gut" : v >= 50 ? ", Gefühl gut" : v >= 25 ? ", Gefühl mäßig" : ", Gefühl schlecht");
   let mismatch = 0;
   const bits = list.map(w => {
-    const b = ctxHrBands(w, profile, workouts);
+    // Lange Pausen machen aus einem harten Intervalltraining keine lockere Einheit.
+    const b = ctxContinuousBands(w, profile, workouts);
     let note = "";
     if (b && b.total) {
       const easy = b.easy / b.total;
@@ -274,7 +280,7 @@ function ctxMemoryLine(planned, workouts, profile, todayKey, days = 90) {
   });
   if (easyN >= 4 && easyHard / easyN >= 0.4) bits.push(`lockere Einheiten werden oft zu hart gelaufen (${easyHard} von ${easyN}) - Pulsobergrenze klar nennen`);
   // RPE im Schnitt bei lockeren Einheiten
-  const rpes = (workouts || []).filter(w => w.rpe != null && ctxDayKey(w) >= since).map(w => ({ w, b: ctxHrBands(w, profile, workouts) }))
+  const rpes = (workouts || []).filter(w => w.rpe != null && ctxDayKey(w) >= since).map(w => ({ w, b: ctxContinuousBands(w, profile, workouts) }))
     .filter(x => x.b && x.b.total && x.b.easy / x.b.total >= 0.8).map(x => x.w.rpe);
   if (rpes.length >= 4) {
     const avg = rpes.reduce((a, b) => a + b, 0) / rpes.length;
@@ -282,7 +288,8 @@ function ctxMemoryLine(planned, workouts, profile, todayKey, days = 90) {
   }
   // Hitze: Puls bei warmen Einheiten (ab 25 °C) gegen kühle (unter 18 °C), gleiche Sportart
   ["Laufen", "Rad"].forEach(sport => {
-    const ws = (workouts || []).filter(w => ctxGroup(w.sport) === sport && w.avg_temp_c != null && w.avg_hr && ctxDayKey(w) >= ctxShift(todayKey, -365));
+    const ws = (workouts || []).filter(w => ctxGroup(w.sport) === sport && w.avg_temp_c != null && w.avg_hr && ctxDayKey(w) >= ctxShift(todayKey, -365)
+      && !(typeof workSegments === "function" && workSegments(w, profile)));
     const warm = ws.filter(w => w.avg_temp_c >= 25), cool = ws.filter(w => w.avg_temp_c < 18);
     if (warm.length >= 3 && cool.length >= 3) {
       const avg = l => l.reduce((a, w) => a + w.avg_hr, 0) / l.length;

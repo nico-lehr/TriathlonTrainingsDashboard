@@ -152,7 +152,7 @@ Gib eine kurze Auswertung auf Deutsch:
 2. Falls eine eigene Notiz und/oder Bewertung des Athleten zu dieser oder ähnlichen früheren Einheiten angegeben ist: das subjektive Gefühl mit den objektiven Werten (Pace/HF/Load) in Bezug setzen (z.B. "fühlte sich hart an" bei unauffälligen Werten, oder eine niedrige Bewertung trotz guter Pace) - ist keine Notiz/Bewertung vorhanden, diesen Punkt einfach auslassen statt etwas zu vermuten.
 3. Falls eine "Einordnung der Messwerte" angegeben ist: die 1-3 aussagekräftigsten Werte bewerten (gut/mittel/verbesserungswürdig und ob besser oder schlechter als sonst) und kurz in einfachen Worten erklären, was das bedeutet. Wenn der Athlet laut Notiz gezielt an etwas arbeitet (z. B. höhere Schrittfrequenz), genau dazu Rückmeldung geben, ob es wirkt. Die Richtwerte sind allgemeine Orientierung - der Vergleich mit den eigenen früheren Werten bei ähnlichem Tempo ist wichtiger.
 4. 2-4 konkrete, sofort umsetzbare Tipps für die nächsten ähnlichen Einheiten.
-${/^BELASTUNG \(maßgeblich\)/m.test(ctx) ? "\nSteht oben eine Zeile \"BELASTUNG (maßgeblich)\", bewerte Tempo, Puls und Leistung ausschließlich mit diesen Werten (und den einzelnen Runden), nie mit dem Durchschnitt der ganzen Einheit. Bei kurzen Intervallen hinkt der Puls hinterher - dort zählt die Pulsspitze mehr als der Ø.\n" : ""}
+${/^BELASTUNG \(maßgeblich\)/m.test(ctx) ? "\nSteht oben eine Zeile \"BELASTUNG (maßgeblich)\", bewerte Tempo, Puls und Leistung ausschließlich mit diesen Werten und den zugehörigen Belastungsrunden. Beurteile Erholungsrunden separat. Die gesamte Trainingslast zählt für die Ermüdung. Bei kurzen Intervallen hinkt der Puls hinterher - dort zählt die Pulsspitze mehr als der Ø.\n" : ""}
 Zeitlinie beachten (sehr wichtig):
 - Die Vergleichsgruppe enthält nur Einheiten VOR dieser Einheit. Was unter "SEIT dieser Einheit schon absolviert" steht, geschah DANACH. Beschreibe spätere Einheiten nie als "damals" oder "früher".
 - "Deine Notiz" ist ausschließlich die eigene Notiz zu DIESER Einheit. Notizen und Bewertungen anderer Einheiten immer mit ihrem Datum nennen und nie dieser Einheit zuschreiben.
@@ -426,7 +426,7 @@ function buildDailyCheckContext(goal, candidates, signals, guardEntry) {
 
   const from = new Date(now.getTime() - 7 * 86400000);
   const recent = (DATA || []).filter(w => w._date && w._date >= from).sort((a, b) => a._date - b._date);
-  lines.push(`Letzte 7 Tage absolviert: ${recent.length ? recent.map(w => `${dayFmt(localDateStr(w._date))} ${w.sport} ${Math.round(w.duration_min || 0)} min${w.training_load != null ? `, Load ${Math.round(w.training_load)}` : ""}${w.avg_hr ? `, Ø HF ${Math.round(w.avg_hr)}` : ""}`).join("; ") : "nichts"}`);
+  lines.push(`Letzte 7 Tage absolviert: ${recent.length ? recent.map(w => `${dayFmt(localDateStr(w._date))} ${ctxTrainingLine(w, true)}`).join("; ") : "nichts"}`);
 
   // Besondere Tage, Trends, gefühlte Anstrengung und Wetter (js/ai/context-extras.js)
   if (typeof ctxSpecialDaysLine === "function") {

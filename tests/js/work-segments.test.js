@@ -149,3 +149,79 @@ test("Vergleiche nur unter Gleichen: Intervalle gegen Intervalle, Dauerläufe oh
   const whole = plain(call("workoutMetricInsights", now, [], app.athleteProfile, { whole: true })).find(x => x.id === "hr_zone");
   assert.ok(whole.value < zone.value);
 });
+
+// Echte Prompt-Builder und beide API-Adapter, ohne Netzaufruf.
+function coachContext(workouts) {
+  const ctx = vm.createContext({
+    console, window: {}, ALL: workouts, DATA: workouts, plannedWorkouts: [],
+    athleteProfile: app.athleteProfile, sportGroup: app.sportGroup, isIndoorRide: app.isIndoorRide,
+    comparisonGroupLabel: w => w.sport, planShiftDay: (d, n) => ctx.ctxShift(d, n),
+    getPrimaryGoal: () => null, getWeeklyTargets: () => null, getPhaseTimeline: () => [],
+    plannedWorkoutsForGoal: () => [], goals: []
+  });
+  for (const file of ["utils/dates", "utils/formatting", "analytics/zones", "analytics/work-segments",
+    "analytics/workout-comparison", "analytics/workout-profile", "ai/context-builder", "ai/context-extras",
+    "ai/prompts", "ai/coach-chat", "ai/ollama", "ai/claude", "ai/provider", "components/morning-report"]) {
+    vm.runInContext(fs.readFileSync(path.join(ROOT, "js", file + ".js"), "utf8"), ctx, { filename: file });
+  }
+  ctx.buildCompactContext = () => "";
+  return ctx;
+}
+
+test("6 × 400 m: getrennte Daten in Analyse, Chat, Plan, Tagescheck und Morgenbericht bis zur API", async () => {
+  const yesterday = new Date();
+  yesterday.setDate(yesterday.getDate() - 1);
+  const w = build("Laufen", VO2, { _date: yesterday });
+  const ctx = coachContext([w]);
+  const effort = ctx.workView(w);
+  const signals = { gate: { reasons: [] }, signs: [], strain: [] };
+  const prompts = [
+    ctx.buildWorkoutAnalysisPrompt(w, []),
+    ctx.buildCoachChatPrompt({ messages: [{ role: "user", text: "Wie lief es?" }] }),
+    ctx.buildPlanContext({ id: "g" }, [ctx.todayStr()]),
+    ctx.buildDailyCheckPrompt(null, [], signals, null),
+    ctx.buildMorningPrompt({}, [])
+  ];
+  const sent = [];
+  ctx.apiCall = async (path, method, body) => {
+    sent.push({ path, prompt: body.prompt });
+    return { data: { response: "ok" } };
+  };
+  for (const available of [true, false]) {
+    vm.runInContext(`claudeStatus = { available: ${available} }`, ctx);
+    for (const prompt of prompts) {
+      await ctx.callAiText(prompt);
+      const request = sent.at(-1);
+      assert.strictEqual(request.path, available ? "ai/claude/chat" : "ai/chat");
+      assert.match(request.prompt, /6 × 400 m, zusammen 9:36 min, 2,4 km, Ø 4:00 min\/km/);
+      assert.ok(request.prompt.includes("Ø HF " + effort.avg_hr));
+      assert.ok(!request.prompt.includes("Ø HF " + w.avg_hr));
+      assert.ok(!request.prompt.includes(w.pace_min_per_km + " min/km"));
+      assert.match(request.prompt, /Zeit dazwischen separat: 5 × Ø 120 s/);
+      assert.match(request.prompt, /Load 90/);
+    }
+  }
+  assert.match(prompts[0], /R3 Erholung/);
+});
+
+test("Rolle: Leistungswerte und FTP-Anteil stammen aus dem Arbeitsblock", () => {
+  const w = build("Rad", [[900, 8, 125, "warmup", 140], ...rep(4, [480, 9, 165, "interval", 260],
+    [240, 7, 130, "recovery", 120]), [600, 8, 125, "cooldown", 130]], { sub_sport: "Virtuell" });
+  const ctx = coachContext([w]);
+  const prompt = ctx.buildWorkoutAnalysisPrompt(w, []);
+  assert.match(prompt, /BELASTUNG .*4 × 8 min.*Ø 260 W.*NP 260 W.*104% FTP/);
+  assert.ok(!prompt.includes("Ø " + w.avg_power_w + " W"));
+  assert.match(ctx.chatWorkoutLine(w), /Ø 260 W/);
+});
+
+test("Tipps für geplantes Training: keine gemeinsamen Durchschnitte für Intervalle und Dauerlauf", () => {
+  const run = build("Laufen", VO2);
+  const easy = build("Laufen", [[2400, 2.8, 145]], { avg_hr: 141 });
+  const ctx = coachContext([run, easy]);
+  const prompt = ctx.buildLessonsPrompt({ sport: "Laufen", title: "Lauf" }, [run, easy]);
+  assert.match(prompt, /6 × 400 m.*4:00 min\/km/);
+  assert.match(prompt, /Ø HF bisher: 141 bpm/);
+  assert.match(ctx.chatWorkoutLine(easy), /Ø HF 141/);
+  const swim = build("Schwimmen", rep(5, [260, 200 / 260, 140, "active"], [40, 0, 105, "rest"]), { pace_min_per_100m: "2:10" });
+  assert.match(ctx.ctxTrainingLine(swim), /25 min.*21:40 min.*2:10 min\/100m/);
+});

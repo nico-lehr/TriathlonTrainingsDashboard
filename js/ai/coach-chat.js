@@ -86,15 +86,17 @@ function chatWorkoutLine(w) {
   if (name) bits.push(`„${name}“`);
   if (w.distance_km != null) bits.push(w.sport === "Schwimmen" ? `${Math.round(w.distance_km * 1000).toLocaleString("de-DE")} m` : `${chatNum(w.distance_km, 1)} km`);
   if (w.duration_min != null) bits.push(`${Math.round(w.duration_min)} min`);
-  if (w.pace_min_per_km) bits.push(`${w.pace_min_per_km} min/km`);
-  else if (w.pace_min_per_100m) bits.push(`${w.pace_min_per_100m} min/100m`);
-  else if (w.speed_kmh != null && w.sport === "Rad") bits.push(`${chatNum(w.speed_kmh, 1)} km/h`);
-  if (w.avg_power_w != null) bits.push(`Ø ${Math.round(w.avg_power_w)} W`);
-  if (w.avg_hr != null) bits.push(`Ø HF ${w.avg_hr}`);
-  const work = typeof workSummaryText === "function" ? workSummaryText(w) : "";
-  if (work) bits.push(`davon nur die Belastung (maßgeblich): ${work}`);
+  const work = typeof ctxWorkText === "function" ? ctxWorkText(w) : "";
   if (w.training_load != null) bits.push(`Load ${Math.round(w.training_load)}`);
   if (w.rpe != null) bits.push(`RPE ${chatNum(w.rpe, 0)}/10`);
+  if (work) bits.push(`davon nur die Belastung ohne Pausen (maßgeblich): ${work}`);
+  else {
+    if (w.pace_min_per_km) bits.push(`${w.pace_min_per_km} min/km`);
+    else if (w.pace_min_per_100m) bits.push(`${w.pace_min_per_100m} min/100m`);
+    else if (w.speed_kmh != null && w.sport === "Rad") bits.push(`${chatNum(w.speed_kmh, 1)} km/h`);
+    if (w.avg_power_w != null) bits.push(`Ø ${Math.round(w.avg_power_w)} W`);
+    if (w.avg_hr != null) bits.push(`Ø HF ${w.avg_hr}`);
+  }
   return `- ${bits.join(" · ")}`;
 }
 
@@ -123,8 +125,7 @@ function chatPlanLines(days) {
 function buildCoachChatOverview() {
   const out = [];
   const goal = typeof getPrimaryGoal === "function" ? getPrimaryGoal() : null;
-  try { out.push(buildCompactContext(goal)); } catch (e) { /* ohne Kennzahlen weiter */ }
-  try { if (typeof extraContextLines === "function") out.push(...extraContextLines()); } catch (e) { /* optional */ }
+  try { out.push(buildCompactContext(goal, { forChat: true })); } catch (e) { /* ohne Kennzahlen weiter */ }
   const others = (typeof goals !== "undefined" ? goals : []).filter(g => g !== goal && g.date && g.date >= todayStr());
   if (others.length) out.push(`Weitere Ziele: ${others.map(g => `${g.name} (${g.sport}, ${g.date}${g.priority ? ", Priorität " + g.priority : ""})`).join(" | ")}`);
   const recent = chatWorkoutsSince(14);
@@ -240,6 +241,7 @@ ${history.length ? history.join("\n\n") : "(neues Gespräch)"}
 ${last ? last.text : ""}
 
 So antwortest du:
+- Bei Intervallen nur die Belastungsabschnitte ähnlicher Länge miteinander vergleichen. Gesamtzeit und Load dienen der Einschätzung der Ermüdung. Erholungsrunden separat betrachten.
 - Deutsch, du-Form, einfache Worte - auch Fachfremde sollen es verstehen. Fachbegriffe kurz erklären.
 - Ehrlich und konkret: stütze dich auf die Daten oben und nenne die Zahlen, auf die du dich beziehst. Fehlen Daten, sag das und erfinde nichts; schlag ggf. vor, was der Athlet anhängen kann (ein Training, die letzten 3 Monate, Erholung 30 Tage, Plan 6 Wochen).
 - Diskutiere auf Augenhöhe: Wenn der Athlet etwas vorhat, das du für ungünstig hältst, sag es mit Begründung - die Entscheidung bleibt seine.

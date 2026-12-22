@@ -1,6 +1,44 @@
 // Baut den kompakten Text-Kontext (Form, Umfang, Bestzeiten, Profil, Erholung, Ziel)
 // fuer das LLM - bewusst aggregiert statt Rohdaten, siehe docs/AI_CONTEXT.md.
 
+// Alle KI-Aufgaben nutzen dieselben Abschnitte wie die Trainingsansicht.
+// Zeit zwischen Belastungen kann auch lockeres Weiterlaufen sein.
+function ctxWorkText(w) {
+  const view = typeof workView === "function" ? workView(w) : w;
+  const k = view._work;
+  if (!k) return "";
+  const parts = [workSummaryText(view)];
+  if (view.avg_cadence != null && k.mode === "interval" && sportGroup(w.sport) !== "Schwimmen") {
+    parts.push(`Ø Kadenz ${Math.round(view.avg_cadence)}`);
+  }
+  if (k.source === "stream") parts.push("Abschnitte aus der Messkurve geschätzt");
+  const gaps = k.segments.slice(1).map((seg, i) => seg.start_s - k.segments[i].end_s).filter(t => t > 0);
+  if (gaps.length) {
+    const avg = Math.round(gaps.reduce((a, b) => a + b, 0) / gaps.length);
+    parts.push(`Zeit dazwischen separat: ${gaps.length} × Ø ${avg} s`);
+  }
+  return parts.join(", ");
+}
+
+function ctxTrainingLine(w, withHr = false) {
+  const work = ctxWorkText(w);
+  const parts = [];
+  if (w.duration_min != null) parts.push(`${Math.round(w.duration_min)} min`);
+  if (w.training_load != null) parts.push(`Load ${Math.round(w.training_load)}`);
+  if (work) parts.push(`nur Belastung ohne Pausen: ${work}`);
+  else if (withHr && w.avg_hr) parts.push(`Ø HF gesamt ${Math.round(w.avg_hr)}`);
+  return w.sport + (parts.length ? " gesamt " + parts.join(", ") : "");
+}
+
+function ctxRecentEfforts(workouts) {
+  if (typeof workSegments !== "function") return "";
+  const efforts = workouts.filter(w => !w.is_summary && workSegments(w))
+    .sort((a, b) => b._date - a._date).slice(0, 5);
+  if (!efforts.length) return "";
+  return "Letzte Einheiten mit getrennten Belastungswerten:\n" +
+    efforts.map(w => `${fmtDate(w._date)} ${ctxTrainingLine(w)}`).join("\n");
+}
+
 // Eine Woche der Periodisierung (getWeeklyTargets, js/analytics/periodization.js)
 // als Satzteil, z.B. "Belastungswoche (Aufbau), Zielumfang 315 min (105 % des
 // aktuellen Wochenumfangs)". Ohne aktuellen Wochenumfang nur der Prozentwert.
@@ -92,7 +130,7 @@ function garminRecoveryBits() {
 // Nutzen, kosten aber Tokens), ohne die Wochenzeile (steht dort ausführlicher
 // unter "Periodisierung") und den Race-Readiness-Score ohne Einzelfaktoren
 // (die wiederholen nur Form/ACWR).
-function buildCompactContext(goal, { forPlan = false } = {}) {
+function buildCompactContext(goal, { forPlan = false, forChat = false } = {}) {
   const series = computeLoadSeries();
   const last = series && series.length ? series[series.length - 1] : null;
   const ctl = last ? last.ctl : null;
@@ -267,6 +305,12 @@ function buildCompactContext(goal, { forPlan = false } = {}) {
   // gefühlte Anstrengung und Muster aus 90 Tagen ("Gedächtnis").
   if (typeof extraContextLines === "function") extraContextLines().forEach(l => lines.push(l));
 
+  // Plan und Chat haben eigene Listen der absolvierten Einheiten.
+  if (!forPlan && !forChat) {
+    const efforts = ctxRecentEfforts(recent);
+    if (efforts) lines.push(efforts);
+  }
+
   // Ernährungsziel heute (js/analytics/nutrition.js, "Ernährung"-Tab) - dieselbe
   // Berechnung, die auch dort angezeigt wird, damit die Trainingsempfehlung/der
   // Trainingsplan nicht unabhängig davon eigene Ernährungstipps erfindet,
@@ -440,7 +484,7 @@ function buildPlanContext(goal, windowDates) {
   const recentDone = DATA.filter(w => w._date && w._date >= cutoff14 && !w.is_summary)
     .sort((a, b) => b._date - a._date).slice(0, 12);
   if (recentDone.length) {
-    const bits = recentDone.map(w => `${fmtDate(w._date)} ${w.sport} ${w.duration_min != null ? Math.round(w.duration_min) + "min" : ""}${w.training_load != null ? " Load " + Math.round(w.training_load) : ""}`);
+    const bits = recentDone.map(w => `${fmtDate(w._date)} ${ctxTrainingLine(w)}`);
     lines.push(`Zuletzt tatsächlich absolviert (neueste zuerst): ${bits.join(" | ")}`);
   } else {
     lines.push(`Zuletzt tatsächlich absolviert: keine Einheiten in den letzten 14 Tagen erfasst.`);
@@ -575,7 +619,8 @@ function workoutTimelineContextLines(w, now = new Date()) {
   if (after.length) {
     const bits = after.map(o => {
       const note = typeof getWorkoutNote === "function" ? getWorkoutNote(o.file) : null;
-      const pace = o.pace_min_per_100m ? ` ${o.pace_min_per_100m} min/100m` : o.pace_min_per_km ? ` ${o.pace_min_per_km} min/km` : "";
+      const work = ctxWorkText(o);
+      const pace = work ? ` gesamt, nur Belastung: ${work}` : o.pace_min_per_100m ? ` ${o.pace_min_per_100m} min/100m` : o.pace_min_per_km ? ` ${o.pace_min_per_km} min/km` : "";
       const dist = o.distance_km != null ? (o.sport === "Schwimmen" ? ` ${Math.round(o.distance_km * 1000)} m` : ` ${fmtNum(o.distance_km, 1)} km`) : "";
       return `${WEEKDAY_FULL_DE[o._date.getDay()].slice(0, 2)} ${fmtDate(o._date)} ${o.sport}${workoutDisplayName(o) ? ` „${workoutDisplayName(o)}“` : ""}${dist}${o.duration_min ? ` ${Math.round(o.duration_min)} min` : ""}${pace}${note && note.note ? ` – Notiz: "${note.note}"` : ""}`;
     });
@@ -600,30 +645,34 @@ function workoutTimelineContextLines(w, now = new Date()) {
 function buildWorkoutAnalysisContext(w, comparable) {
   const lines = [];
   const indoor = isIndoorRide(w);
+  const view = typeof workView === "function" ? workView(w) : w;
   const paceOrSpeed = w.pace_min_per_km ? `${w.pace_min_per_km} min/km`
     : w.pace_min_per_100m ? `${w.pace_min_per_100m} min/100m`
     : w.speed_kmh != null ? `${fmtNum(w.speed_kmh, 1)} km/h${indoor ? " (virtuell)" : ""}` : null;
 
   const ownEntry = (typeof getWorkoutNote === "function") ? getWorkoutNote(w.file) : null;
 
-  // Bei Indoor-Einheiten stehen die Leistungswerte VORNE und die Distanz wird
-  // als virtuell markiert - das Modell soll die Einheit über Watt beurteilen,
-  // nicht über simulierte Kilometer.
+  // Virtuelle Kilometer kennzeichnen. Watt und FTP-Anteil beziehen sich
+  // bei Intervallen auf dieselben Abschnitte wie der Puls.
   const bits = [indoor ? `${w.sport} (Indoor/virtuell)` : w.sport, w._date ? fmtDateFull(w._date) : null];
+  const power = [];
   if (indoor) {
-    if (w.avg_power_w != null) bits.push(`Ø ${Math.round(w.avg_power_w)} W`);
-    if (w.normalized_power_w != null) bits.push(`NP ${Math.round(w.normalized_power_w)} W`);
+    if (!view._work && view.avg_power_w != null) power.push(`Ø ${Math.round(view.avg_power_w)} W`);
+    if (view.normalized_power_w != null) power.push(`NP ${Math.round(view.normalized_power_w)} W`);
     const kg = (typeof athleteProfile !== "undefined" && athleteProfile) ? athleteProfile.weightKg : null;
-    if (kg && w.avg_power_w != null) bits.push(`${fmtNum(w.avg_power_w / kg, 2)} W/kg`);
+    if (kg && view.avg_power_w != null) power.push(`${fmtNum(view.avg_power_w / kg, 2)} W/kg`);
     const ftp = (typeof athleteProfile !== "undefined" && athleteProfile) ? athleteProfile.ftpWatts : null;
-    const np = w.normalized_power_w ?? w.avg_power_w;
-    if (ftp && np != null) bits.push(`IF ${fmtNum(np / ftp, 2)} (${Math.round((np / ftp) * 100)}% FTP)`);
+    const np = view.normalized_power_w ?? view.avg_power_w;
+    if (ftp && np != null) power.push(`IF ${fmtNum(np / ftp, 2)} (${Math.round((np / ftp) * 100)}% FTP)`);
   }
+  if (!view._work) bits.push(...power);
   if (w.distance_km != null) bits.push(w.sport === "Schwimmen" ? `${Math.round(w.distance_km * 1000)} m` : `${fmtNum(w.distance_km, 2)} km${indoor ? " (virtuell)" : ""}`);
   if (w.duration_min != null) bits.push(`${fmtNum(w.duration_min, 0)} min`);
-  if (paceOrSpeed) bits.push(paceOrSpeed);
-  if (w.avg_hr != null) bits.push(`Ø HF ${w.avg_hr}`);
-  if (w.avg_cadence != null) bits.push(`Ø Kadenz ${Math.round(w.avg_cadence)}`);
+  if (!view._work) {
+    if (paceOrSpeed) bits.push(paceOrSpeed);
+    if (w.avg_hr != null) bits.push(`Ø HF ${w.avg_hr}`);
+    if (w.avg_cadence != null) bits.push(`Ø Kadenz ${Math.round(w.avg_cadence)}`);
+  }
   if (w.training_load != null) bits.push(`Load ${fmtNum(w.training_load, 0)}`);
   const effElev = (typeof effectiveElevationGainM === "function") ? effectiveElevationGainM(w) : w.elevation_gain_m;
   if (effElev != null && !indoor) bits.push(`${Math.round(effElev)} Hm${w.elevation_gain_m == null ? " (nachgetragen)" : ""}`);
@@ -632,13 +681,10 @@ function buildWorkoutAnalysisContext(w, comparable) {
   if (w.rpe != null) bits.push(`gefühlte Anstrengung (Uhr) RPE ${fmtNum(w.rpe, 1)}/10`);
   if (w.feel != null) bits.push(`Gefühl (Uhr) ${Math.round(w.feel)}/100`);
   if (w.avg_temp_c != null) bits.push(`Temperatur Ø ${Math.round(w.avg_temp_c)} °C${w.avg_temp_c >= 25 ? " (warm - Puls höher als sonst normal)" : ""}`);
-  lines.push(`Diese Einheit: ${bits.filter(Boolean).join(" | ")}`);
-  // Intervalle: maßgeblich sind die Werte der Belastungsabschnitte
-  const view = typeof workView === "function" ? workView(w) : w;
+  lines.push(`Diese Einheit (gesamt): ${bits.filter(Boolean).join(" | ")}`);
   if (view._work) {
-    lines.push(`BELASTUNG (maßgeblich): ${workSummaryText(w)}. ${view._work.mode === "swim"
-      ? "Pausen am Beckenrand sind herausgerechnet; Dauer und Ø HF in der Zeile darüber enthalten sie noch."
-      : "Tempo, Puls und Leistung in der Zeile darüber sind Durchschnitte der GANZEN Einheit mit Ein-/Auslaufen und Pausen - damit NICHT bewerten, nur mit diesen Belastungswerten."}`);
+    lines.push(`BELASTUNG (maßgeblich): ${[ctxWorkText(w), ...power].join(" | ")}`);
+    lines.push("Runden nur zur Einordnung des Ablaufs verwenden. Erholung, Ein- und Auslaufen getrennt betrachten. Fehlende Belastungswerte nicht aus Gesamtwerten ableiten.");
   }
   if (typeof ctxLapsLine === "function") {
     const lapLine = ctxLapsLine(w);
@@ -667,6 +713,7 @@ function buildWorkoutAnalysisContext(w, comparable) {
   // Tempo, Puls und Leistung nur mit gleichartigen Einheiten vergleichen
   // (Intervalle mit ähnlichen Intervallen, Dauerläufe mit Dauerläufen).
   const peers = typeof sameWorkKind === "function" ? comparable.map(o => workView(o)).filter(o => sameWorkKind(view, o)) : comparable;
+  if (view._work && peers.length) lines.push(`Leistungsvergleich nur für die Belastungsabschnitte von ${peers.length} gleichartigen Einheiten. Load und Höhenmeter gelten jeweils für das gesamte Training.`);
   if (comparable.length && !peers.length) lines.push("Für Tempo und Puls gibt es in der Vergleichsgruppe keine gleichartige Einheit (ähnliche Intervalle) - dazu keinen Vergleich ziehen.");
   const avgPaceSec = averageComparisonStat(peers.map(o => ({ v: paceOrSpeedSeconds(o) })), "v");
   const thisPaceSec = paceOrSpeedSeconds(view);
@@ -710,9 +757,9 @@ function buildWorkoutAnalysisContext(w, comparable) {
   // Kontext für die KI-Auswertung statt nur visuell in der Kachel/im Chart.
   const loadStats = computeTrainingLoadStats(w);
   if (loadStats) {
-    lines.push(`Trainingsbelastung: TRIMP ${loadStats.trimp} (${fmtNum(loadStats.trimpPerMin, 2)}/Min.) | Ø Herzfrequenzreserve ${fmtNum(loadStats.hrrPercent, 0)}% | Stress-Score ${loadStats.stressScore}`);
+    lines.push(`Trainingsbelastung (gesamte Einheit): TRIMP ${loadStats.trimp} (${fmtNum(loadStats.trimpPerMin, 2)}/Min.) | Ø Herzfrequenzreserve ${fmtNum(loadStats.hrrPercent, 0)}% | Stress-Score ${loadStats.stressScore}`);
   }
-  const negSplit = view._work && view._work.mode === "interval" ? null : computeNegSplitPercent(w);
+  const negSplit = view._work ? null : computeNegSplitPercent(w);
   if (negSplit != null) {
     lines.push(`Negativer Split: ${negSplit >= 0 ? "+" : ""}${fmtNum(negSplit, 1)}% (zweite Hälfte ${negSplit >= 0 ? "schneller" : "langsamer"} als erste)`);
   }
@@ -753,15 +800,34 @@ function buildLessonsContext(pw, comparable) {
   const spanBits = dates.length ? [`vom ${fmtDate(new Date(Math.min(...dates)))} bis ${fmtDate(new Date(Math.max(...dates)))}`] : [];
   lines.push(`Vergleichsgruppe: ${comparable.length} aehnliche ${comparisonGroupLabel(pw)}-Einheiten${spanBits.length ? " (" + spanBits.join("") + ")" : ""}`);
 
-  const avgPaceSec = averageComparisonStat(comparable.map(o => ({ v: paceOrSpeedSeconds(o) })), "v");
-  if (avgPaceSec != null) lines.push(`Ø Pace/Tempo bisher: ${secondsToPace(avgPaceSec)}`);
-  const avgHr = averageComparisonStat(comparable, "avg_hr");
-  if (avgHr != null) lines.push(`Ø HF bisher: ${Math.round(avgHr)} bpm`);
+  // Eine geplante Einheit hat noch keine gemessenen Abschnitte. Daher
+  // keine gemischten Leistungsdurchschnitte über die Vergleichsgruppe bilden.
+  const continuous = [];
+  const efforts = [];
+  for (const w of comparable) {
+    const work = ctxWorkText(w);
+    if (work) efforts.push(`${w._date ? fmtDate(w._date) + " " : ""}${work}`);
+    else continuous.push(w);
+  }
+  if (efforts.length) {
+    lines.push("Nur Belastung ohne Pausen je Einheit. Nur ähnlich lange Intervalle vergleichen:\n" + efforts.join("\n"));
+  }
+  if (continuous.length) {
+    lines.push(`Ganze Einheiten ohne erkannte Abschnitte (${continuous.length}), keine Intervallwerte:`);
+    const avgPaceSec = averageComparisonStat(continuous.map(o => ({ v: paceOrSpeedSeconds(o) })), "v");
+    if (avgPaceSec != null) lines.push(`Ø Pace/Tempo bisher: ${secondsToPace(avgPaceSec)}`);
+    const avgHr = averageComparisonStat(continuous, "avg_hr");
+    if (avgHr != null) lines.push(`Ø HF bisher: ${Math.round(avgHr)} bpm`);
+  }
   const avgLoad = averageComparisonStat(comparable, "training_load");
-  if (avgLoad != null) lines.push(`Ø Load bisher: ${fmtNum(avgLoad, 0)}`);
+  if (avgLoad != null) lines.push(`Ø Load aller ganzen Einheiten: ${fmtNum(avgLoad, 0)}`);
 
   const priorAnalyses = comparable
-    .map(o => (typeof workoutAnalysisCache !== "undefined" ? workoutAnalysisCache[o.file] : null))
+    .map(o => {
+      const entry = typeof workoutAnalysisCache !== "undefined" ? workoutAnalysisCache[o.file] : null;
+      if (entry && typeof workoutAnalysisCtxNeeded === "function" && !(entry.ctx >= workoutAnalysisCtxNeeded(o))) return null;
+      return entry;
+    })
     .filter(a => a && a.analysis)
     .slice(0, 3)
     .map(a => a.analysis.split(/\n\s*\n/)[0].slice(0, 300));
@@ -837,6 +903,9 @@ function buildOutlookFacts() {
   const todayMid = new Date(); todayMid.setHours(0, 0, 0, 0);
   const todayKey = localDateStr(todayMid);
   const shift = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return localDateStr(x); };
+  const effortStart = shift(todayMid, -6);
+  const recentEfforts = ctxRecentEfforts(DATA.filter(w => w._date && localDateStr(w._date) >= effortStart && localDateStr(w._date) <= todayKey));
+  if (recentEfforts) facts.today.push(recentEfforts);
   const wk = weekStart(todayMid);
   const doneMin = (from, to) => Math.round(DATA.filter(w => w._date && localDateStr(w._date) >= from && localDateStr(w._date) <= to)
     .reduce((sum, w) => sum + (w.duration_min || 0), 0));

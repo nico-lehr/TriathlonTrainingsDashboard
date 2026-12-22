@@ -15,17 +15,46 @@ Kontext-Builder (js/ai/context-builder.js) — buildCompactContext()
     ↓
 Prompt (js/ai/prompts.js) — buildCoachPrompt()
     ↓
-LLM (js/ai/provider.js) — je Aufgabe Ollama (Standard, lokal) oder die
-                          Claude API (js/ai/claude.js, bewusst pro Aufgabe
-                          zu aktivieren). Ollama wird nie direkt vom Browser
-                          gefragt, sondern über den eigenen Server:
-                          POST /api/v1/ai/chat (backend/ai_routes.py), der
-                          Server kennt die Adresse aus .env (OLLAMA_URL).
+Modellauswahl (js/ai/provider.js) über den Dashboard-Server
+    ├─ Claude bei Freigabe für diese Person (POST /api/v1/ai/claude/chat)
+    └─ sonst Ollama (POST /api/v1/ai/chat, Ziel aus OLLAMA_URL)
 ```
 
-Der Rest der App kennt keine LLM-Details — nur `js/ai/provider.js`,
-`ollama.js` und `claude.js` wissen, wer antwortet. Context-Builder und
-Prompts bleiben dafür unverändert.
+Der Browser berechnet die Kennzahlen vor dem Versand. Beide Anbieter erhalten
+den gleichen fachlichen Text. Der automatische Wochenplan kann bei Claude
+auch als Sammelauftrag über `/api/v1/ai/claude/batch` laufen.
+
+## Welche Angaben zur Intervallleistung bekommt der Coach?
+
+`ctxWorkText` nutzt über `workView` dieselben Abschnitte wie die Detailansicht.
+`ctxTrainingLine` trennt den Umfang und die Trainingslast der ganzen Einheit
+von der Leistung in den Belastungsabschnitten. Beispiel mit erfundenen Daten
+
+> Laufen gesamt 42 min, Load 90, nur Belastung ohne Pausen: 6 × 400 m,
+> zusammen 9:36 min, 2,4 km, Ø 4:00 min/km, Ø HF 166, Pulsspitze je Abschnitt
+> Ø 178, gleichmäßig durchgezogen, Zeit dazwischen separat: 5 × Ø 120 s
+
+Die fünf Zwischenzeiten liegen jeweils zwischen zwei Belastungen. Sie können
+Trabpausen enthalten. Die letzte Erholung nach Wiederholung sechs gehört zur
+Gesamtdauer. Aus den Zwischenzeiten lässt sich kein Pulsabfall ableiten.
+
+| Funktion | Welche Trainingsdaten fließen ein? |
+| --- | --- |
+| Einzelanalyse | Belastungswerte, bis zu 16 einzelne Runden mit vorhandenen Markierungen, Notizen, Tagesform und Vergleiche. Für den Leistungsvergleich zählen gleichartige Einheiten. |
+| Chat | Absolvierte und geplante Einheiten für jeweils 14 Tage, dazu Gespräch und ausgewählte Anhänge innerhalb der Längenlimits. |
+| Planung, Umplanung und Alternativen | Bis zu zwölf absolvierte Einheiten aus 14 Tagen, Wochenumfang, Ziel, Verfügbarkeit, Planerfüllung und Erkenntnisse. |
+| Plan-Check | Absolvierte Einheiten der letzten sieben Tage und Plan der nächsten sieben Tage, Erholung und Warnzeichen. |
+| Morgenbericht | Gestern absolvierte Einheiten, Nachtwerte, heutiger Plan und bereits erfolgte Änderungen. |
+| Zielempfehlung und Leistungsstand | Bis zu fünf Einheiten mit erkannten Abschnitten aus 28 Tagen zusätzlich zu den zusammengefassten Daten. |
+| Ausblick | Bis zu fünf Einheiten mit erkannten Abschnitten aus sieben Kalendertagen. |
+| Tipps für eine geplante Einheit | Belastungen einzeln je Vergleichstraining. Der Gruppenmittelwert für Pace und Puls enthält nur Einheiten ohne erkannte Abschnitte. |
+
+Die Erkennung nutzt zuerst Runden. Aus Messkurven geschätzte Abschnitte
+sind gekennzeichnet. Ohne verlässliche Trennung bleiben Gesamtwerte.
+Die Intensitätsverteilung über vier Wochen umfasst weiterhin die gesamte
+Trainingszeit mit Pulsdaten. Die Analyseversion 7 kennzeichnet ältere
+Intervallanalysen zur freiwilligen Neuauswertung. Gespeicherte Gespräche
+und Anhänge behalten ihren damaligen Wortlaut.
 
 ## Warum kompakter Text statt Rohdaten
 
