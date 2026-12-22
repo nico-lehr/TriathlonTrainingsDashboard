@@ -4,6 +4,14 @@ Jede Version hat hier einen Abschnitt `## <Versionsnummer>` (genau wie in der
 Datei `VERSION`). Der Text darunter erscheint auf GitHub als Release-Text und
 im Dashboard unter „Was ist neu?“. Neueste Version oben.
 
+## 3.4.1
+
+**Neues Design für Unterseiten und Menüs**
+
+- Graphit bleibt die Standardansicht. Unter „Mehr → Einstellungen → Neues Design“ kannst du die neue Ansicht ein- und ausschalten. Deine bisherige Wahl bleibt in diesem Browser gespeichert.
+- Im neuen Design passen jetzt auch die Anmeldung, Trainingsdetails, Menüs und Dialoge zur Startseite. Die vertrauten Abläufe bleiben erhalten.
+- An Ruhetagen nach einer Verletzung, bei leerem Plan und für Sportarten ohne eigenes Motiv zeigt die Startseite jetzt ein Bild vom See.
+
 ## 3.4.0
 
 **Messwerte übereinander vergleichen**
