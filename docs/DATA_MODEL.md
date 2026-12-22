@@ -111,9 +111,10 @@ gehalten wird. Felder, wie sie aktuell tatsächlich befüllt werden:
   rpe: 7,                             // gefühlte Anstrengung, auf der Uhr eingetragen (Borg CR10, 1-10; FIT session 193 ÷ 10)
   feel: 75,                           // "Wie hast du dich gefühlt?" auf der Uhr (0-100; FIT session 192)
   avg_temp_c: 21, max_temp_c: 24,     // Temperatur am Gerät (FIT session 57/58)
-  laps: [                             // Runden/Intervalle (FIT lap, höchstens 100), kompakt:
+  laps: [                             // Runden/Intervalle (FIT lap, höchstens 500), kompakt:
     { n: 1, start_s: 0, dur_s: 600, dist_m: 2000, hr: 140, max_hr: 150, speed: 3.33, power: null, np: null,
-      cad: 170, ascent: 4, temp: 21, intensity: "warmup", trigger: "manual", step: 0 },
+      cad: 170, ascent: 4, temp: 21, intensity: "warmup", trigger: "manual", step: 0,
+      pulse: [150, 145, 137, null] }, // HF Ende, +30, +60, +120 s, max. 3 s zurück, vor Verdichtung
   ],                                  // intensity: active|rest|warmup|cooldown|recovery|interval|other
   hr_zones: {                         // Pulszonen der Uhr (FIT time_in_zone der Session) oder null
     lows: [100, 120, 140, 160, 180],  // Untergrenze Zone 1-5 in bpm (wie in Garmin Connect)
@@ -121,7 +122,7 @@ gehalten wird. Felder, wie sie aktuell tatsächlich befüllt werden:
     calc: "percent_max_hr",           // percent_max_hr | percent_hrr | percent_lthr | custom
     max_hr: 200, rest_hr: 48, lthr: null,
   },                                  // Genutzt von hrZoneTable() (js/analytics/zones.js)
-  parser_version: 4,                  // Stand des Parsers (parse_fit.py PARSER_VERSION / FIT_PARSER_VERSION).
+  parser_version: 5,                  // Stand des Parsers (parse_fit.py PARSER_VERSION / FIT_PARSER_VERSION).
                                       // Ältere Garmin-Einheiten liest tools/garmin_sync.py (reparse_outdated)
                                       // beim nächsten Abruf aus der archivierten .fit-Datei nach.
   avg_mets: null,                     // Ø MET-Wert einer Quelle, falls vorhanden
@@ -1171,6 +1172,14 @@ Listen, Kalender, Vergleich und Diagramme nutzen für Leistungswerte die Übungs
 Der KI-Kontext enthält die Mittelwerte beider Bereiche getrennt.
 `sameWorkKind(a, b)` sorgt dafür, dass Puls und Tempo nur zwischen gleichartigen
 Einheiten verglichen werden.
+
+### Wetter und Verpflegung
+
+Die bestehende persönliche Ablage `triathlon_dashboard_workout_notes_v1` enthält
+optional pro Dateiname ein Objekt `conditions` mit `weather` (Auswahlliste),
+`airC` (°C), `carbsG` (Gramm) und `drinkMl` (Milliliter). Mengen sind tatsächliche
+Gesamtsummen während der Einheit. Eine fehlende Angabe unterscheidet sich von 0.
+Die Stundenwerte werden bei der Anzeige für den Coach aus der Dauer berechnet.
 
 ## Leistungstests (`js/analytics/perf-tests.js`)
 

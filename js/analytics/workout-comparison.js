@@ -26,6 +26,7 @@ function findComparableWorkouts(w, all) {
   return all
     .filter(o => o.file !== w.file && !o.is_summary && o[metric] != null && sameComparisonGroup(w, o))
     .filter(o => o[metric] >= lo && o[metric] <= hi)
+    .filter(o => !w.file || typeof CoachEvidence === "undefined" || CoachEvidence.comparable(w,o))
     .sort((a, b) => (b._date || 0) - (a._date || 0))
     .slice(0, COMPARISON_MAX);
 }

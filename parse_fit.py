@@ -180,9 +180,10 @@ STREAM_TARGET_POINTS = 200  # Downsampling-Ziel je Workout (für Detail-Charts)
 # 3: keine neuen Felder - nur damit Einheiten erneut drankommen, die 3.0.0
 #    mangels Archivdatei als erledigt vermerkt hatte (jetzt: Nachladen von Garmin).
 # 4: Pulszonen der Uhr und Zeit je Zone (hr_zones, FIT 'time_in_zone').
-PARSER_VERSION = 4
+# 5: Puls am Rundenende und in der anschließenden Erholung.
+PARSER_VERSION = 5
 
-MAX_LAPS = 100  # mehr Runden ergeben keine sinnvolle Auswertung (und blähen die Daten auf)
+MAX_LAPS = 500  # auch lange Schwimmserien mit separaten Pausen
 
 
 def uhr_rpe(value):
@@ -318,7 +319,22 @@ def combine_cadence(cadence, fractional, sport_raw):
     return round(v, 1)
 
 
-def get_record_stream(path, start_time, sport_raw):
+def add_lap_pulse(laps, records):
+    """Letzter Puls bis zum Stichtag, maximal drei Sekunden zurück."""
+    hr = {int(r["t"]): r["hr"] for r in records
+          if r["t"] >= 0 and 30 <= (r.get("hr") or 0) <= 240}
+    for lap in laps or []:
+        if lap["start_s"] is None:
+            continue
+        end = lap["start_s"] + lap["dur_s"]
+        def pulse(offset):
+            t = int(end + offset)
+            lower = max(lap["start_s"] if not offset else end, end + offset - 3)
+            return next((hr[i] for i in range(t, t - 4, -1) if i >= lower and i in hr), None)
+        lap["pulse"] = [pulse(offset) for offset in (0, 30, 60, 120)]
+
+
+def get_record_stream(path, start_time, sport_raw, laps=None):
     """Liest alle 'record'-Nachrichten (Sekundenwerte) und downsampled sie auf
     max. STREAM_TARGET_POINTS Punkte, damit die Detail-Charts schnell bleiben.
     Deckt neben Puls/Pace/Distanz auch Höhe, Leistung, Kadenz, Steigung und
@@ -351,6 +367,7 @@ def get_record_stream(path, start_time, sport_raw):
     if not records:
         return None
 
+    add_lap_pulse(laps, records)
     # Bucket-Downsampling (nicht simples "jeden n-ten Punkt nehmen"): so gehen
     # vereinzelte HF-Messpunkte (z.B. bei Sensor-Aussetzern) nicht einfach
     # unter, weil sie zwischen zwei genommenen Punkten liegen.
@@ -608,13 +625,13 @@ def main():
             start_dt = fields.get("start_time")
             if isinstance(start_dt, datetime) and start_dt.tzinfo is None:
                 start_dt = start_dt.replace(tzinfo=timezone.utc)
-            workout["stream"] = get_record_stream(path, start_dt, sport_raw)
-        except Exception:
-            workout["stream"] = None
-        try:
             workout["laps"] = get_laps(path, start_dt, sport_raw)
         except Exception:
             workout["laps"] = None
+        try:
+            workout["stream"] = get_record_stream(path, start_dt, sport_raw, workout["laps"])
+        except Exception:
+            workout["stream"] = None
         try:
             workout["hr_zones"] = get_hr_zones(path)
         except Exception:

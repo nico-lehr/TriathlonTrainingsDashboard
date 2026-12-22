@@ -322,6 +322,7 @@ function buildWorkoutDetailHtml(whole) {
     <p class="modal-sub">${w._date ? fmtDateFull(w._date) + " · " + w._date.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) + " Uhr" : ""}</p>
     ${buildWorkoutScopeHtml(whole)}
     ${statTilesHtml}
+    ${workoutEvidenceHtml(whole)}
     ${typeof buildMetricOverlayHtml === "function" ? buildMetricOverlayHtml(whole) : ""}
     <div class="modal-charts">
       <div>
@@ -500,6 +501,7 @@ function buildWorkoutRatingHtml(w) {
       <div class="wd-analysis-actions">
         <span class="goal-rec-date wd-rating-saved" aria-live="polite">${workoutNoteSavedText(entry)}</span>
       </div>
+      ${workoutConditionsHtml(entry)}
       ${elevationRowHtml}
     </div>`;
 }
@@ -542,6 +544,16 @@ function wireWorkoutRatingBlock(rootEl, file) {
   });
   const textarea = block.querySelector(".wd-rating-note");
   const savedEl = block.querySelector(".wd-rating-saved");
+  const factors = [...block.querySelectorAll("[data-factor]")];
+  factors.forEach(input => input.addEventListener("change", () => {
+    if (!input.reportValidity()) return;
+    const values = { ...getWorkoutNote(file)?.conditions };
+    for (const field of factors) {
+      if (field.validity.valid) values[field.dataset.factor] = field.type === "number" ? field.valueAsNumber : field.value;
+    }
+    setWorkoutConditions(file, values);
+    if (savedEl) savedEl.textContent = "Gespeichert ✓";
+  }));
   if (textarea) {
     let timer = null;
     const save = () => {
@@ -1004,3 +1016,34 @@ function renderWorkoutLoadRadar(w, host) {
 }
 
 /* ---------- Alles neu rendern ---------- */
+
+function workoutEvidenceHtml(w) {
+  if (typeof CoachEvidence === "undefined" || w.is_summary) return "";
+  const {rows,facts,estimated} = CoachEvidence.detail(w);
+  const history = w._date ? [CoachEvidence.load(w._date), CoachEvidence.memory(w._date,w.sport)].filter(Boolean) : [];
+  if (!rows.length && !facts.length && !history.length) return "";
+  const lines = list => list.map(s => `<p>${escapeHtml(s)}</p>`).join("");
+  const content = rows.map((r,i) => `<tr>${CoachEvidence.cells(r,i,w.sport).map(c => `<td>${escapeHtml(c)}</td>`).join("")}</tr>`).join("");
+  return `<details class="wd-evidence">
+    <summary>Trainingsanalyse${rows.length ? " · "+rows.length+(rows.length === 1 ? " Abschnitt" : " Abschnitte") : ""}</summary>
+    ${lines(facts)}
+    ${rows.length ? `<div class="wd-sets" tabindex="0" role="region" aria-label="Abschnitte und Pausen">
+      <table><thead><tr>${CoachEvidence.columns.map(c => `<th scope="col">${c}</th>`).join("")}</tr></thead><tbody>${content}</tbody></table>
+      </div><p>${estimated ? "Abschnitte aus der Messkurve geschätzt." : "Abschnitte aus den Runden der Uhr."}
+      Zonen nach Uhr oder aktuellem Profil. Puls in bpm. Pulsabfall aus Messwerten bis 3 Sekunden vor dem Zeitpunkt oder näherungsweise aus der verdichteten Kurve (≈). Negative Werte bedeuten einen Anstieg. Ein Strich steht für fehlende oder nicht anwendbare Werte.</p>` : ""}
+    ${history.length ? `<details><summary>Vorbelastung und persönliche Muster</summary>${lines(history)}</details>` : ""}
+  </details>`;
+}
+
+function workoutConditionsHtml(entry) {
+  if (typeof CoachEvidence === "undefined") return "";
+  const c = entry.conditions || {};
+  return `<details class="wd-evidence wd-conditions">
+    <summary>Wetter und Verpflegung</summary>
+    <p>Optional für den Coach. Mengen während der gesamten Einheit. Unbekannte Werte leer lassen.</p>
+    <div class="wd-factors"><label>Wetter<select class="coach-input" data-factor="weather">
+      <option value="">Keine Angabe</option>${CoachEvidence.weather.map(s => `<option${c.weather === s ? " selected" : ""}>${s}</option>`).join("")}
+    </select></label>
+    ${CoachEvidence.fields.map(([key,label,unit,min,max]) => `<label>${label} (${unit})<input data-factor="${key}" class="coach-input" type="number" step="any" min="${min}" max="${max}" value="${Number.isFinite(c[key]) ? c[key] : ""}"></label>`).join("")}</div>
+  </details>`;
+}

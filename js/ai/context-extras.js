@@ -286,8 +286,9 @@ function ctxMemoryLine(planned, workouts, profile, todayKey, days = 90) {
     const avg = rpes.reduce((a, b) => a + b, 0) / rpes.length;
     if (avg >= 5) bits.push(`lockere Einheiten fühlen sich oft anstrengend an (Ø RPE ${fmtNum(avg, 1)})`);
   }
+  // Bei verfügbarem Strukturvergleich übernimmt CoachEvidence.memory die Temperaturauswertung.
   // Hitze: Puls bei warmen Einheiten (ab 25 °C) gegen kühle (unter 18 °C), gleiche Sportart
-  ["Laufen", "Rad"].forEach(sport => {
+  if (typeof CoachEvidence === "undefined") ["Laufen", "Rad"].forEach(sport => {
     const ws = (workouts || []).filter(w => ctxGroup(w.sport) === sport && w.avg_temp_c != null && w.avg_hr && ctxDayKey(w) >= ctxShift(todayKey, -365)
       && !(typeof workSegments === "function" && workSegments(w, profile)));
     const warm = ws.filter(w => w.avg_temp_c >= 25), cool = ws.filter(w => w.avg_temp_c < 18);

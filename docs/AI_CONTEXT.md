@@ -41,7 +41,7 @@ Gesamtdauer. Aus den Zwischenzeiten lässt sich kein Pulsabfall ableiten.
 
 | Funktion | Welche Trainingsdaten fließen ein? |
 | --- | --- |
-| Einzelanalyse | Gesamt- und Belastungswerte, bis zu 16 einzelne Runden mit vorhandenen Markierungen, Notizen, Tagesform und Vergleiche. Für den Leistungsvergleich zählen gleichartige Einheiten. |
+| Einzelanalyse | Gesamt- und Belastungswerte, alle erkannten Belastungen und zugehörigen Pausen der importierten Runden, Notizen, Tagesform und Vergleiche. Für den Leistungsvergleich zählen gleichartige Einheiten. |
 | Chat | Absolvierte und geplante Einheiten für jeweils 14 Tage, dazu Gespräch und ausgewählte Anhänge innerhalb der Längenlimits. |
 | Planung, Umplanung und Alternativen | Bis zu zwölf absolvierte Einheiten aus 14 Tagen, Wochenumfang, Ziel, Verfügbarkeit, Planerfüllung und Erkenntnisse. |
 | Plan-Check | Absolvierte Einheiten der letzten sieben Tage und Plan der nächsten sieben Tage, Erholung und Warnzeichen. |
@@ -53,9 +53,46 @@ Gesamtdauer. Aus den Zwischenzeiten lässt sich kein Pulsabfall ableiten.
 Die Erkennung nutzt zuerst Runden. Aus Messkurven geschätzte Abschnitte
 sind gekennzeichnet. Ohne verlässliche Trennung bleiben Gesamtwerte.
 Die Intensitätsverteilung über vier Wochen umfasst weiterhin die gesamte
-Trainingszeit mit Pulsdaten. Die Analyseversion 8 kennzeichnet ältere
-Intervallanalysen zur freiwilligen Neuauswertung. Gespeicherte Gespräche
+Trainingszeit mit Pulsdaten. Die Analyseversion 9 kennzeichnet ältere
+Analysen zur freiwilligen Neuauswertung. Gespeicherte Gespräche
 und Anhänge behalten ihren damaligen Wortlaut.
+
+## Trainingsanalyse und persönliche Muster
+
+`js/analytics/coach-evidence.js` berechnet die Daten für die aufklappbare Trainingsanalyse
+in der Einheit. Die Einzelanalyse erhält jede erkannte Wiederholung mit Dauer, Strecke,
+Tempo oder Watt, Puls, Soll und Pause. Ohne Trennung erhält sie die importierten Runden.
+Lange Chat-Anhänge bleiben auf 12.000 Zeichen begrenzt und zeigen eine Kürzung an.
+Planung, Chatverlauf, Plan-Check und Morgenbericht nutzen kompakte Zusammenfassungen.
+
+- Der Pulsabfall ist die HF am Belastungsende minus HF nach 30, 60 oder 120 Sekunden.
+  Die Pause muss lang genug sein. Ohne FIT-Einzelwerte dürfen vorhandene Messfenster
+  von höchstens 20 Sekunden mit Mittelpunkt maximal 10 Sekunden vom Zielzeitpunkt
+  innerhalb der Phase verwendet werden. Ein fehlender Wert bleibt offen. Der Verlauf
+  vergleicht mindestens drei gleichartige, ähnlich lange und intensive Pausen.
+- Der Abgleich verwendet genau eine passende Planung und Aufzeichnung am Tag.
+  Automatisch erzeugte Schritte sind gekennzeichnet. Bei abweichender Anzahl
+  entfällt die Zielquote. Sie zählt messbare Abschnittsmittel innerhalb der Zone,
+  keine Zeit in der Zone. Zonengrenzen stammen von der Uhr oder aus dem derzeitigen
+  Profil. Es gibt keine Garantie, dass frühere Profileinstellungen identisch waren.
+- Die Vergleichsgruppe berücksichtigt Umgebung, Gesamtumfang und Intervallstruktur
+  einschließlich Pausenverhältnis. Bei verfügbaren Daten zählen außerdem Planintensität,
+  Testart, Schwellenbezug, Temperatur, Anstieg pro km und Schwimmstil.
+- Für die Entkopplung werden zwei Hälften eines gleichmäßigen Blocks ab 20 Minuten
+  verglichen. Jede Hälfte braucht mindestens zehn Messfenster mit 85 % Zeitabdeckung.
+  Tempo bzw. Watt dürfen innerhalb der Hälfte höchstens 15 % relative Streuung und
+  zwischen den Hälften höchstens 5 % Abweichung haben. Ergebnis in Prozent ist
+  100 × (1 − Effizienz der zweiten Hälfte / Effizienz der ersten Hälfte).
+- Vorbelastung umfasst je Sport die Einheiten mit Start in den vorherigen 24, 48,
+  72, 168 und 672 Stunden. Fehlender Load bleibt offen. Ein Lauf bis 30 Minuten nach
+  dem anhand der Timerdauer geschätzten Radende ist ein möglicher Koppellauf.
+- Persönliche Muster werden aus gespeicherten Trainings der letzten 180 Tage neu
+  berechnet. Pro Sport dient eine der zwölf jüngsten auswertbaren Einheiten als
+  Referenz. Medianvergleiche benötigen mindestens drei Beobachtungen je Gruppe,
+  ab sechs je Gruppe heißen sie wiederholt. Es sind beschreibende Zusammenhänge.
+- Wetter, Lufttemperatur und tatsächlich aufgenommene Mengen aus der Bewertung
+  fließen bei der nächsten Anfrage ein. Die Sensortemperatur ist getrennt von der
+  Lufttemperatur. Neue Eingaben lösen keinen automatischen API-Aufruf aus.
 
 ## Warum kompakter Text statt Rohdaten
 
@@ -122,8 +159,7 @@ vorhanden sind):
     der Uhr und Zyklus, Kennwerte der Uhr (Belastung akut/chronisch,
     Belastungsfokus, Wettkampfprognose, Scores), gefühlte Anstrengung (RPE)
     mit Puls-Abgleich, und das „Gedächtnis“: Muster aus 90 Tagen (oft
-    ausgelassene Wochentage/Sportarten, lockere Einheiten zu hart, Puls bei
-    Hitze). Jedes Muster braucht mindestens 4 Beispiele.
+    ausgelassene Wochentage/Sportarten, lockere Einheiten zu hart). Jedes Muster braucht mindestens 4 Beispiele.
     Der Plan-Kontext bekommt zusätzlich die Wetter-Vorhersage für das
     Zeitfenster und die fälligen Leistungstests (`js/analytics/perf-tests.js`)
     mit festem Tag. Die passenden Regeln im Prompt kommen nur mit, wenn die
@@ -136,7 +172,7 @@ auch die im selben Detail-Modal ohnehin berechnete Trainingsbelastung
 (`js/analytics/workout-profile.js`) — dieselbe Berechnung, jetzt auch als
 KI-Kontext statt nur visuell in der Kachel/im Chart. Seit 3.0 auch die auf
 der Uhr eingetragene gefühlte Anstrengung (RPE), das Gefühl, die Temperatur
-und die Runden/Intervalle (`ctxLapsLine`, höchstens 16). Seit 3.3.10 steht bei
+und die Runden/Intervalle (Importgrenze 500 Runden). Seit 3.3.10 steht bei
 Intervallen eine Zeile „BELASTUNG (maßgeblich)“ dabei (`workSummaryText`,
 `js/analytics/work-segments.js`); Tempo und Puls werden nur mit gleichartigen
 Einheiten verglichen.

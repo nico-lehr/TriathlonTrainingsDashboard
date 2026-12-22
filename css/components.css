@@ -3023,3 +3023,20 @@ body.m-graphit .mi-cmp-worse .mi-cmp-dir, body.m-graphit .mi-t-warn { color: #ff
 .m-ll .ll-badge { margin-right: 4px; }
 .ll-fazit { margin: 0; font-size: 14px; font-weight: 600; line-height: 1.45; }
 .ll-tipp { margin: 4px 0 0; font-size: 13px; line-height: 1.45; }
+
+.wd-evidence {
+  margin: 14px 0; padding: 12px 15px; border: 1px solid var(--border);
+  border-radius: 14px; min-width: 0; max-width: 100%; box-sizing: border-box;
+}
+.wd-evidence summary { cursor: pointer; font-weight: 650; font-size: 14px; }
+.wd-evidence p { font-size: 13px; line-height: 1.55; color: var(--text-secondary); margin: 10px 0 0; }
+.wd-evidence details { margin-top: 12px; }
+.wd-evidence details summary { font-size: 13px; color: var(--accent); }
+.wd-sets { overflow-x: auto; margin: 12px 0; }
+.wd-sets table { width: 100%; font-size: 12px; font-variant-numeric: tabular-nums; border-collapse: collapse; }
+.wd-sets :is(td,th) { padding: 10px; white-space: nowrap; text-align: left; border-bottom: 1px solid var(--border); }
+.wd-sets th { background: var(--accent-wash); color: var(--text-secondary); }
+.wd-sets tr > :first-child { position: sticky; left: 0; background: var(--surface-1); font-weight: 700; }
+.wd-factors { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(150px,100%),1fr)); gap: 12px; margin: 14px 0 4px; }
+.wd-factors label { display: grid; font-size: 12px; gap: 6px; min-width: 0; }
+.wd-factors .coach-input { width: 100%; min-width: 0; box-sizing: border-box; }

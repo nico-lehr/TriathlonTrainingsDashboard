@@ -90,10 +90,10 @@ function workLapBlocks(w) {
   return out.map(b => {
     const dur = workSum(b.parts.map(l => l.dur_s));
     const dists = b.parts.map(l => l.dist_m).filter(v => v != null);
-    const dist = dists.length ? workSum(dists) : null;
+    const dist = dists.length === b.parts.length ? workSum(dists) : null;
     const maxHr = Math.max(0, ...b.parts.map(l => l.max_hr || 0));
     return {
-      label: b.label, start_s: b.start_s, end_s: b.end_s, dur_s: dur, dist_m: dist,
+      pulse: b.parts[b.parts.length - 1].pulse, label: b.label, start_s: b.start_s, end_s: b.end_s, dur_s: dur, dist_m: dist,
       trigger: b.parts[b.parts.length - 1].trigger || null,
       speed: dist != null ? dist / dur : workAvg(b.parts, "speed"),
       hr: workAvg(b.parts, "hr"), max_hr: maxHr || null,
@@ -114,7 +114,14 @@ function workFromLabels(w, g, blocks, profile) {
   // Intervallen oder Weiterlaufen nach dem Workout), gehören nicht dazu.
   const lv = work.length > 1 ? workTwoLevels(work.map(b => ({ v: eff(b), wt: b.dur_s }))) : null;
   if (lv && lv.lo > 0 && lv.hi / lv.lo >= (g === "Schwimmen" ? 1.08 : 1.2)) {
-    work = work.filter(b => eff(b) == null || eff(b) > lv.cut || workIsHard(w, g, b, profile) === true);
+    // Eine langsame Wiederholung mitten oder am Ende einer Serie darf
+    // nicht gerade wegen ihres Leistungsabfalls aus der Analyse fallen.
+    const repeated = new Set(work.filter(b => {
+      const i = blocks.indexOf(b);
+      const pause = x => ["rest","recovery"].includes(x?.label);
+      return pause(blocks[i-1]) || pause(blocks[i+1]);
+    }));
+    work = work.filter(b => repeated.has(b) || eff(b) == null || eff(b) > lv.cut || workIsHard(w, g, b, profile) === true);
   }
   const avg = { speed: workAvg(work, "speed"), power: workAvg(work, "power"), hr: workAvg(work, "hr"),
     max_hr: Math.max(0, ...work.map(b => b.max_hr || 0)) || null, dur_s: workSum(work.map(b => b.dur_s)) / work.length };
@@ -430,13 +437,27 @@ function workView(w, profile) {
 // Darf man Puls und Tempo zweier (Belastungs-)Einheiten vergleichen? Nur
 // Gleiches mit Gleichem: Dauerlauf mit Dauerlauf, Intervalle mit ähnlich
 // langen Intervallen (bei kurzen steigt der Puls nicht bis zum Endwert).
+const workBreaks = k => k.segments.slice(1).map((s,i) => Math.max(0,s.start_s-k.segments[i].end_s));
+const workSimilar = (x,y,tol) => Math.abs(x-y) <= tol*Math.max(x,y);
+function workCloseStructure(x,y,sport) {
+  if (!x || !y || x.mode !== y.mode) return false;
+  const a = x.segments, b = y.segments;
+  if (!workSimilar(a.length,b.length,.2) || !workSimilar(x.dur_s,y.dur_s,.2) || !workSimilar(x.avgSeg_s,y.avgSeg_s,.2)) return false;
+  if (a.length > 1) {
+    const bx = workBreaks(x), by = workBreaks(y);
+    if (!workSimilar(workSum(bx)/x.dur_s,workSum(by)/y.dur_s,.25) || !workSimilar(workSum(bx)/bx.length,workSum(by)/by.length,.25)) return false;
+  }
+  return a.every((s,i) => {
+    const r = b[Math.floor(i*b.length/a.length)];
+    return workSimilar(s.dur_s,r.dur_s,.25) && (sport === "Rad" || !s.dist_m || !r.dist_m || workSimilar(s.dist_m,r.dist_m,.2));
+  });
+}
+
 function sameWorkKind(a, b) {
   const x = a && a._work, y = b && b._work;
   if (!x && !y) return true;
   if (!x || !y || x.mode !== y.mode) return false;
-  if (x.mode === "swim") return true;
-  const q = x.avgSeg_s / y.avgSeg_s;
-  return q >= 0.5 && q <= 2;
+  return workCloseStructure(x,y,workGroup(a));
 }
 
 // Eine Zeile für KI-Kontext, Lessons Learned und Coach-Chat.

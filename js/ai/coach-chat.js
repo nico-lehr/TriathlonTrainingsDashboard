@@ -89,6 +89,7 @@ function chatWorkoutLine(w) {
     if (w.rpe != null) bits.push(`RPE ${chatNum(w.rpe, 0)}/10`);
     return `- ${bits.join(" · ")}`;
   }
+  if (typeof CoachEvidence !== "undefined") { const info = CoachEvidence.compact(w); if (info) bits.push(info); }
   if (w.distance_km != null) bits.push(w.sport === "Schwimmen" ? `${Math.round(w.distance_km * 1000).toLocaleString("de-DE")} m` : `${chatNum(w.distance_km, 1)} km`);
   if (w.duration_min != null) bits.push(`${Math.round(w.duration_min)} min`);
   if (w.training_load != null) bits.push(`Load ${Math.round(w.training_load)}`);
@@ -155,7 +156,7 @@ function chatWorkoutDetail(w) {
   const lines = [];
   try {
     const comparable = typeof findComparableWorkouts === "function" ? findComparableWorkouts(w, workoutsBefore(w, ALL)) : [];
-    if (comparable.length && typeof buildWorkoutAnalysisContext === "function") return buildWorkoutAnalysisContext(w, comparable);
+    if (typeof buildWorkoutAnalysisContext === "function") return buildWorkoutAnalysisContext(w, comparable);
   } catch (e) { /* einfache Fassung unten */ }
   lines.push(`Diese Einheit: ${chatWorkoutLine(w).slice(2)}`);
   if (typeof ctxLapsLine === "function") { const l = ctxLapsLine(w); if (l) lines.push(l); }
@@ -201,7 +202,7 @@ function buildCoachChatAttachment(kind, ref) {
     label = "Plan der nächsten 6 Wochen";
     text = chatPlanLines(42).join("\n");
   } else return null;
-  return { kind, label, text: text.slice(0, COACH_CHAT_ATTACH_CHARS) };
+  return { kind, label, text: text.length > COACH_CHAT_ATTACH_CHARS ? text.slice(0, COACH_CHAT_ATTACH_CHARS - 60) + "\n[Anhang gekürzt, weitere Werte fehlen]" : text };
 }
 
 /* ---------- Prompt und Antwort ---------- */

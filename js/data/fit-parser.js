@@ -382,7 +382,7 @@ function parseFitArrayBuffer(buf) {
 
 
 // Stand des Parsers - muss zu PARSER_VERSION in parse_fit.py passen.
-const FIT_PARSER_VERSION = 4;
+const FIT_PARSER_VERSION = 5;
 const FIT_HR_ZONE_CALC = ["custom", "percent_max_hr", "percent_hrr", "percent_lthr"];
 const FIT_MESG_SESSION = 18;
 
@@ -419,7 +419,7 @@ function buildHrZones(list) {
   }
   return best;
 }
-const FIT_MAX_LAPS = 100;
+const FIT_MAX_LAPS = 500;
 const LAP_INTENSITY = ["active", "rest", "warmup", "cooldown", "recovery", "interval", "other"];
 const LAP_TRIGGER = ["manual", "time", "distance", "position_start", "position_lap", "position_waypoint", "position_marked", "session_end", "fitness_equipment"];
 
@@ -496,7 +496,20 @@ function combineCadence(cadence, fractional, sportRaw) {
 }
 
 
-function buildStream(records, startTime, sportRaw) {
+// Gleiches Zeitfenster wie add_lap_pulse() im Python-Import.
+function addLapPulse(laps, pts) {
+  const hr = new Map(pts.filter(p => p.hr >= 30 && p.hr <= 240).map(p => [Math.floor(p.t),p.hr]));
+  for (const lap of laps || []) {
+    if (lap.start_s == null) continue;
+    const end = lap.start_s + lap.dur_s;
+    lap.pulse = [0,30,60,120].map(offset => {
+      const lower = Math.max(offset ? end : lap.start_s,end+offset-3);
+      for (let t = Math.floor(end+offset); t >= lower; t--) if (hr.has(t)) return hr.get(t);
+      return null;
+    });
+  }
+}
+function buildStream(records, startTime, sportRaw, laps) {
   if (!records.length || !startTime) return null;
   const startMs = startTime.getTime();
   const pts = records
@@ -518,6 +531,7 @@ function buildStream(records, startTime, sportRaw) {
     .filter(p => p.t >= 0);
   const n = pts.length;
   if (!n) return null;
+  addLapPulse(laps, pts);
   // Bucket-Downsampling (nicht simples "jeden n-ten Punkt nehmen"): so gehen
   // vereinzelte HF-Messpunkte (z.B. bei Sensor-Aussetzern) nicht einfach
   // unter, weil sie zwischen zwei genommenen Punkten liegen.
@@ -560,6 +574,7 @@ function buildWorkoutFromParsed(fname, parsed) {
     ? TRAINING_SUBSPORT_MAP_DE[subSportRaw]
     : SPORT_MAP_DE[sportRaw] || (sportRaw.charAt(0).toUpperCase() + sportRaw.slice(1));
   const startTime = s.start_time instanceof Date ? s.start_time : null;
+  const laps = buildLaps(parsed.laps, startTime, sportRaw);
   const durationS = s.total_timer_time ?? s.total_elapsed_time ?? null;
   const distanceM = s.total_distance ?? null;
   const avgSpeed = s.enhanced_avg_speed || s.avg_speed || null;
@@ -719,8 +734,8 @@ function buildWorkoutFromParsed(fname, parsed) {
     avg_temp_c: s.avg_temperature ?? null,
     max_temp_c: s.max_temperature ?? null,
     parser_version: FIT_PARSER_VERSION,
-    stream: buildStream(parsed.records, startTime, sportRaw),
-    laps: buildLaps(parsed.laps, startTime, sportRaw),
+    stream: buildStream(parsed.records, startTime, sportRaw, laps),
+    laps,
     hr_zones: buildHrZones(parsed.timeInZone),
     is_summary: false,
   };

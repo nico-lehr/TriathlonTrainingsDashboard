@@ -26,7 +26,7 @@ test("Uhr-Werte: gefühlte Anstrengung, Gefühl, Temperatur", () => {
   assert.strictEqual(w.feel, 75);
   assert.strictEqual(w.avg_temp_c, 21);
   assert.strictEqual(w.max_temp_c, 24);
-  assert.strictEqual(w.parser_version, 4);
+  assert.strictEqual(w.parser_version, 5);
 });
 
 test("Runden: Dauer, Puls, Tempo, Art und Auslöser", () => {
@@ -57,4 +57,10 @@ test("Python-Parser liest dieselben Werte (wenn fitdecode installiert ist)", t =
   assert.deepStrictEqual(py.laps, js.laps);
   assert.deepStrictEqual(py.hr_zones, js.hr_zones);
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("Pulsanker vor Verdichtung, höchstens drei Sekunden zurück und nie aus der Zukunft", () => {
+  const laps = [{start_s:0,dur_s:100}];
+  app.addLapPulse(laps,[{t:98,hr:170},{t:126,hr:160},{t:131,hr:155},{t:157,hr:145},{t:220,hr:125}]);
+  assert.deepStrictEqual([...laps[0].pulse],[170,null,145,125]);
 });

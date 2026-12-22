@@ -43,6 +43,8 @@ function ctxTotalMetrics(w) {
 }
 
 function ctxTrainingLine(w, withHr = false) {
+  const info = typeof CoachEvidence !== "undefined" ? CoachEvidence.compact(w) : "";
+  const extra = info ? " | " + info : "";
   const work = ctxWorkText(w);
   const parts = [];
   if (w.duration_min != null) parts.push(`${Math.round(w.duration_min)} min`);
@@ -50,10 +52,11 @@ function ctxTrainingLine(w, withHr = false) {
   if (work) {
     if (w.distance_km != null) parts.push(`${fmtNum(w.distance_km, 2)} km`);
     parts.push(ctxTotalMetrics(w));
-    return `${w.sport} gesamt (Umfang inkl. Aufwärmen, Erholung und Abwärmen): ${parts.filter(Boolean).join(", ")} | Übungsphase (für Leistung maßgeblich): ${work}`;
+    return `${w.sport} gesamt (Umfang inkl. Aufwärmen, Erholung und Abwärmen): ${parts.filter(Boolean).join(", ")} | Übungsphase (für Leistung maßgeblich): ${work}${extra}`;
   }
-  if (withHr && w.avg_hr) parts.push(`Ø HF gesamt ${Math.round(w.avg_hr)}`);
-  return w.sport + (parts.length ? " gesamt " + parts.join(", ") : "");
+  if (typeof CoachEvidence !== "undefined" && ctxTotalMetrics(w)) parts.push(ctxTotalMetrics(w));
+  else if (withHr && w.avg_hr) parts.push(`Ø HF gesamt ${Math.round(w.avg_hr)}`);
+  return w.sport + (parts.length ? " gesamt " + parts.join(", ") : "") + extra;
 }
 
 function ctxRecentEfforts(workouts) {
@@ -329,6 +332,7 @@ function buildCompactContext(goal, { forPlan = false, forChat = false } = {}) {
   // Fertig berechnete Zusatzfakten (js/ai/context-extras.js): echte Intensität
   // aus dem Puls, Soll-Ist, 7-Tage-Trends, besondere Tage, Kennwerte der Uhr,
   // gefühlte Anstrengung und Muster aus 90 Tagen ("Gedächtnis").
+  if (typeof CoachEvidence !== "undefined") lines.push(...[CoachEvidence.load(),CoachEvidence.memory()].filter(Boolean));
   if (typeof extraContextLines === "function") extraContextLines().forEach(l => lines.push(l));
 
   // Plan und Chat haben eigene Listen der absolvierten Einheiten.
@@ -708,14 +712,15 @@ function buildWorkoutAnalysisContext(w, comparable) {
   // Auf der Uhr eingetragen (Garmin): gefühlte Anstrengung und Gefühl
   if (w.rpe != null) bits.push(`gefühlte Anstrengung (Uhr) RPE ${fmtNum(w.rpe, 1)}/10`);
   if (w.feel != null) bits.push(`Gefühl (Uhr) ${Math.round(w.feel)}/100`);
-  if (w.avg_temp_c != null) bits.push(`Temperatur Ø ${Math.round(w.avg_temp_c)} °C${w.avg_temp_c >= 25 ? " (warm - Puls höher als sonst normal)" : ""}`);
+  if (w.avg_temp_c != null && typeof CoachEvidence === "undefined") bits.push(`Sensor Ø ${Math.round(w.avg_temp_c)} °C`);
   lines.push(`Diese Einheit (gesamt): ${bits.filter(Boolean).join(" | ")}`);
   if (view._work) {
     lines.push(`BELASTUNG (maßgeblich): ${[ctxWorkText(w), ...power].join(" | ")}`);
     lines.push("Gesamtwerte inklusive Aufwärmen, Pausen und Abwärmen nur für Umfang und Ermüdung verwenden. Leistung nur anhand der Übungsphase bewerten. Fehlende Belastungswerte nicht aus Gesamtwerten ableiten.");
   }
-  if (typeof ctxLapsLine === "function") {
-    const lapLine = ctxLapsLine(w);
+  if (typeof CoachEvidence !== "undefined") lines.push(CoachEvidence.report(w));
+  if (typeof ctxLapsLine === "function" && (!view._work || typeof CoachEvidence === "undefined")) {
+    const lapLine = ctxLapsLine(w, 500);
     if (lapLine) lines.push(lapLine);
   }
   if (workoutDisplayName(w)) lines.push(`Name der Einheit: „${workoutDisplayName(w)}“`);
@@ -741,6 +746,7 @@ function buildWorkoutAnalysisContext(w, comparable) {
   // Tempo, Puls und Leistung nur mit gleichartigen Einheiten vergleichen
   // (Intervalle mit ähnlichen Intervallen, Dauerläufe mit Dauerläufen).
   const peers = typeof sameWorkKind === "function" ? comparable.map(o => workView(o)).filter(o => sameWorkKind(view, o)) : comparable;
+  if (peers.length) lines.push("Vergleichsbasis n=" + peers.length + (peers.length < 3 ? " (sehr klein, keinen Trend behaupten)" : " (nur deskriptiv, unbekannte Bedingungen möglich)"));
   if (view._work && peers.length) lines.push(`Leistungsvergleich nur für die Belastungsabschnitte von ${peers.length} gleichartigen Einheiten. Load und Höhenmeter gelten jeweils für das gesamte Training.`);
   if (comparable.length && !peers.length) lines.push("Für Tempo und Puls gibt es in der Vergleichsgruppe keine gleichartige Einheit (ähnliche Intervalle) - dazu keinen Vergleich ziehen.");
   const avgPaceSec = averageComparisonStat(peers.map(o => ({ v: paceOrSpeedSeconds(o) })), "v");

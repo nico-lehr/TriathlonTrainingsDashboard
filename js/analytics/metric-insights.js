@@ -143,7 +143,7 @@ function miBaseline(w, all, valueOf, { pace = false, similar = null } = {}) {
   let pool = null, similarPace = false;
   const near = similar || (pace ? miSimilarPace(w) : null);
   if (near) {
-    const sim = before.filter(near);
+    const sim = before.filter(o => (!kind || kind(w,o)) && near(o));
     if (sim.length >= MI_BASE_MIN) { pool = sim; similarPace = true; }
   }
   if (!pool) {

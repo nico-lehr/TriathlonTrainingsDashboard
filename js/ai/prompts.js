@@ -147,6 +147,7 @@ function buildWorkoutAnalysisPrompt(w, comparable) {
 
 ${ctx}
 
+Beantworte kurz, soweit die Daten reichen. Wurde das Ziel erreicht? Wie entwickelte sich die Leistung bis zur letzten Wiederholung und wie war die Erholung? Was folgt für das nächste Training? Nutze den Soll-Ist-Abgleich, getrennte Pausen und die Vorbelastung. Unterscheide geschätzte Übergänge von Messwerten. Kein Pulsabfall aus Pausenmitteln. Kein sicherer Ermüdungs- oder Ernährungsschluss aus einzelnen Beobachtungen. Fehlende Angaben sind unbekannt. Bei kurzen Abschnitten reagiert der Puls verzögert.
 Gib eine kurze Auswertung auf Deutsch:
 1. Auffälligkeiten im Vergleich zur Vergleichsgruppe (z.B. ungewöhnliche Pace/HF-Kombination, überdurchschnittliche Anstrengung, deutliche Verbesserung/Verschlechterung, auffällige Kadenz). Falls angegeben: auch die Trainingsbelastung (TRIMP/Herzfrequenzreserve/Stress-Score) und der negative Split einordnen, aber nicht selbst nachrechnen - sind bereits fertig berechnet. Wenn nichts auffällt, das kurz so bestätigen statt etwas zu erfinden.
 2. Falls eine eigene Notiz und/oder Bewertung des Athleten zu dieser oder ähnlichen früheren Einheiten angegeben ist: das subjektive Gefühl mit den objektiven Werten (Pace/HF/Load) in Bezug setzen (z.B. "fühlte sich hart an" bei unauffälligen Werten, oder eine niedrige Bewertung trotz guter Pace) - ist keine Notiz/Bewertung vorhanden, diesen Punkt einfach auslassen statt etwas zu vermuten.
@@ -426,6 +427,7 @@ function buildDailyCheckContext(goal, candidates, signals, guardEntry) {
 
   const from = new Date(now.getTime() - 7 * 86400000);
   const recent = (DATA || []).filter(w => w._date && w._date >= from).sort((a, b) => a._date - b._date);
+  if (typeof CoachEvidence !== "undefined") lines.push(...[CoachEvidence.load(), CoachEvidence.memory()].filter(Boolean));
   lines.push(`Letzte 7 Tage absolviert: ${recent.length ? recent.map(w => `${dayFmt(localDateStr(w._date))} ${ctxTrainingLine(w, true)}`).join("; ") : "nichts"}`);
 
   // Besondere Tage, Trends, gefühlte Anstrengung und Wetter (js/ai/context-extras.js)

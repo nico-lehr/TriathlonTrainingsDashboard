@@ -552,10 +552,10 @@ async function replanFromCoachNote(note, startDate = null) {
 
 // Version des Auswertungs-Kontexts: ältere Auswertungen (ohne Zeitlinie,
 // Körperwerte, "seitdem absolviert") bekommen in der Ansicht einen Hinweis.
-const WORKOUT_ANALYSIS_CTX = 8; // 8: Gesamtmittel und Übungsphase getrennt, auch bei lockerem Hauptteil
+const WORKOUT_ANALYSIS_CTX = 9; // 9: Abschnittsziele, Erholung, Effizienz und Vorbelastung
 
 function workoutAnalysisCtxNeeded(w) {
-  return typeof workSegments === "function" && workSegments(w) ? WORKOUT_ANALYSIS_CTX : 5;
+  return WORKOUT_ANALYSIS_CTX;
 }
 
 function workoutsBefore(w, all) {

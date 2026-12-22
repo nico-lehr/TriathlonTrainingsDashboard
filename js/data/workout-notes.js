@@ -68,3 +68,15 @@ function effectiveElevationGainM(w) {
   const entry = getWorkoutNote(w.file);
   return entry && entry.elevationOverrideM != null ? entry.elevationOverrideM : null;
 }
+
+// Tatsächliche Aufnahme während der Einheit. 0 ist eine ausdrückliche Angabe.
+function setWorkoutConditions(file, values) {
+  const conditions = {};
+  if (CoachEvidence.weather.includes(values.weather)) conditions.weather = values.weather;
+  CoachEvidence.fields.forEach(([key,,,min,max]) => {
+    const x = values[key];
+    if (Number.isFinite(x) && x >= min && x <= max) conditions[key] = x;
+  });
+  workoutNotes[file] = { ...workoutNotes[file], conditions, updatedAt:new Date().toISOString() };
+  saveWorkoutNotes();
+}
