@@ -409,7 +409,8 @@ function renderCalendarDay() {
       </div>
     </div>` : `<div class="cal-day-summary cal-day-summary-empty">Ruhetag — keine Einheiten erfasst.</div>`;
 
-  const rowsHtml = dayWorkouts.map((w, i) => {
+  const rowsHtml = dayWorkouts.map((whole, i) => {
+    const w = workView(whole);
     const paceOrSpeed = w.pace_min_per_km ? w.pace_min_per_km + " /km"
       : w.pace_min_per_100m ? w.pace_min_per_100m + " /100m"
       : w.speed_kmh != null ? fmtNum(w.speed_kmh, 1) + " km/h" : "–";
@@ -417,7 +418,7 @@ function renderCalendarDay() {
     <div class="cal-day-item" data-idx="${i}">
       <button type="button" class="cal-day-item-head">
         <span class="sport-dot" style="background:${sportColor(w.sport)}"></span>
-        <span class="cal-day-item-sport">${w.sport}</span>${rideEnvBadgeHtml(w)}
+        <span class="cal-day-item-sport">${w.sport}${w._work ? " · nur Übung" : ""}</span>${rideEnvBadgeHtml(w)}
         <span class="cal-day-item-stat">${w.duration_min != null ? fmtNum(w.duration_min, 0) + " min" : "–"}</span>
         <span class="cal-day-item-stat">${w.distance_km != null ? fmtNum(w.distance_km, 2) + " km" : ""}</span>
         <span class="cal-day-item-stat">${w.avg_hr != null ? "Ø " + w.avg_hr + " bpm" : ""}</span>

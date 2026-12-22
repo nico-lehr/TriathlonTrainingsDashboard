@@ -27,10 +27,11 @@ auch als Sammelauftrag über `/api/v1/ai/claude/batch` laufen.
 ## Welche Angaben zur Intervallleistung bekommt der Coach?
 
 `ctxWorkText` nutzt über `workView` dieselben Abschnitte wie die Detailansicht.
-`ctxTrainingLine` trennt den Umfang und die Trainingslast der ganzen Einheit
+`ctxTrainingLine` trennt Umfang, Mittelwerte und Trainingslast der ganzen Einheit
 von der Leistung in den Belastungsabschnitten. Beispiel mit erfundenen Daten
 
-> Laufen gesamt 42 min, Load 90, nur Belastung ohne Pausen: 6 × 400 m,
+> Laufen gesamt (Umfang inkl. Aufwärmen, Erholung und Abwärmen): 42 min, Load 90,
+> 7,32 km, Ø 5:41 min/km, Ø HF 142 | Übungsphase (für Leistung maßgeblich): 6 × 400 m,
 > zusammen 9:36 min, 2,4 km, Ø 4:00 min/km, Ø HF 166, Pulsspitze je Abschnitt
 > Ø 178, gleichmäßig durchgezogen, Zeit dazwischen separat: 5 × Ø 120 s
 
@@ -40,7 +41,7 @@ Gesamtdauer. Aus den Zwischenzeiten lässt sich kein Pulsabfall ableiten.
 
 | Funktion | Welche Trainingsdaten fließen ein? |
 | --- | --- |
-| Einzelanalyse | Belastungswerte, bis zu 16 einzelne Runden mit vorhandenen Markierungen, Notizen, Tagesform und Vergleiche. Für den Leistungsvergleich zählen gleichartige Einheiten. |
+| Einzelanalyse | Gesamt- und Belastungswerte, bis zu 16 einzelne Runden mit vorhandenen Markierungen, Notizen, Tagesform und Vergleiche. Für den Leistungsvergleich zählen gleichartige Einheiten. |
 | Chat | Absolvierte und geplante Einheiten für jeweils 14 Tage, dazu Gespräch und ausgewählte Anhänge innerhalb der Längenlimits. |
 | Planung, Umplanung und Alternativen | Bis zu zwölf absolvierte Einheiten aus 14 Tagen, Wochenumfang, Ziel, Verfügbarkeit, Planerfüllung und Erkenntnisse. |
 | Plan-Check | Absolvierte Einheiten der letzten sieben Tage und Plan der nächsten sieben Tage, Erholung und Warnzeichen. |
@@ -52,7 +53,7 @@ Gesamtdauer. Aus den Zwischenzeiten lässt sich kein Pulsabfall ableiten.
 Die Erkennung nutzt zuerst Runden. Aus Messkurven geschätzte Abschnitte
 sind gekennzeichnet. Ohne verlässliche Trennung bleiben Gesamtwerte.
 Die Intensitätsverteilung über vier Wochen umfasst weiterhin die gesamte
-Trainingszeit mit Pulsdaten. Die Analyseversion 7 kennzeichnet ältere
+Trainingszeit mit Pulsdaten. Die Analyseversion 8 kennzeichnet ältere
 Intervallanalysen zur freiwilligen Neuauswertung. Gespeicherte Gespräche
 und Anhänge behalten ihren damaligen Wortlaut.
 

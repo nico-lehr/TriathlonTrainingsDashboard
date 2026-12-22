@@ -40,6 +40,14 @@ function renderMetricOverlay(w, rootEl) {
 
 function mountMetricOverlay(w, body) {
   const series = overlaySeries(w);
+  // Kurve und Cursor zeigen die Aufnahme, Mittelwerte folgen dem Umschalter.
+  const view = workDetailView(w);
+  if (view._work) {
+    for (const s of series) {
+      const raw = view.stream[s.key === "pace" ? "speed" : s.key];
+      s.workVals = s.vals.map((v, i) => raw?.[i] == null ? null : v);
+    }
+  }
   const t = w.stream.t, dist = w.stream.dist || [], last = t.length - 1;
   const maxGap = overlayMaxGap(t);
   const minWindow = Math.min(last, 8); // kleinster Ausschnitt in Messpunkten
@@ -150,12 +158,13 @@ function mountMetricOverlay(w, body) {
     });
     body.querySelectorAll(".mo-chip").forEach(btn => {
       const s = series.find(m => m.key === btn.dataset.key), active = keys.includes(s.key);
-      const v = !active ? null : on ? s.vals[cursor] : overlayAverage(s.vals, from, to);
+      const v = !active ? null : on ? s.vals[cursor] : overlayAverage(s.workVals || s.vals, from, to);
       btn.querySelector("b").textContent = !active ? "" : v == null ? "–" : (on ? "" : "Ø ") + s.fmt(v);
     });
     const km = on && dist[cursor] != null && dist[cursor] > 0 ? ` · ${fmtNum(dist[cursor] / 1000, 2)} km` : "";
     pos.textContent = on ? `bei ${fmtOverlayTime(t[cursor])}${km}`
-      : from === 0 && to === last ? "Ø ganzes Training" : `Ø ${fmtOverlayTime(t[from])}–${fmtOverlayTime(t[to])}`;
+      : from === 0 && to === last ? (view._work ? "Ø Übungsphase" : "Ø ganzes Training")
+      : `Ø ${view._work ? "Übungsphase · " : ""}${fmtOverlayTime(t[from])}–${fmtOverlayTime(t[to])}`;
   }
 
   function refresh() {

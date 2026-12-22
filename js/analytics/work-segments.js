@@ -279,19 +279,26 @@ function workSegmentsRaw(w, profile) {
   const blocks = workLapBlocks(w);
   let segs = null;
   if (blocks.length >= 2) {
-    segs = workFromLabels(w, g, blocks, profile);
-    if (ok(segs)) return make(segs, "interval", "laps");
+    // Eindeutig markierte Phasen nie durch eine Tempo-Schätzung ersetzen.
+    // Auch ein lockerer Hauptteil oder ein kurzer Satz ist eine Übungsphase.
+    const phased = blocks.some(b => WORK_REST_LABELS.includes(b.label));
+    if (phased) {
+      const active = blocks.filter(b => !WORK_REST_LABELS.includes(b.label) &&
+        (g !== "Schwimmen" || b.dist_m > 0 || (b.dist_m == null && b.label === "interval")));
+      if (!active.length) return null;
+      const structured = blocks.some(b => ["warmup", "cooldown", "interval"].includes(b.label));
+      const detected = workFromLabels(w, g, blocks, profile);
+      if (g === "Schwimmen" && !structured && !ok(detected)) return make(active, "swim", "laps");
+      return make(ok(detected) ? detected : active, "interval", "laps");
+    }
     segs = workFromManualLaps(w, g, blocks, profile);
     if (ok(segs)) return make(segs, "interval", "laps");
     if (g === "Schwimmen") {
-      // Pause = Runde ohne Strecke oder als Pause markiert; alles andere wurde geschwommen
-      const swum = blocks.filter(b => b.dist_m > 0 && b.label !== "rest");
-      const d = workSum(swum.map(b => b.dur_s));
-      if (swum.length && swum.length < blocks.length && d >= WORK_MIN_TOTAL_S && d < totalS * 0.99) return make(swum, "swim", "laps");
+      const swum = blocks.filter(b => b.dist_m > 0);
+      if (swum.length && swum.length < blocks.length && blocks.some(b => b.dist_m === 0)) {
+        return make(swum, "swim", "laps");
+      }
     }
-    // Die Uhr hat die Teile benannt (Workout) und es war nichts Schnelles
-    // dabei -> nicht noch einmal in der Kurve suchen.
-    if (blocks.some(b => WORK_REST_LABELS.includes(b.label))) return null;
   }
   segs = workFromStream(w, g, profile);
   return ok(segs) ? make(segs, "interval", "stream") : null;
@@ -364,7 +371,7 @@ function workView(w, profile) {
   v.duration_s = r(work.dur_s, 1);
   v.duration_min = r(work.dur_s / 60, 1);
   v.moving_time_min = null;
-  if (work.dist_m != null) v.distance_km = r(work.dist_m / 1000, 2);
+  v.distance_km = work.dist_m == null ? null : r(work.dist_m / 1000, 2);
   // Zeitreihe: Werte außerhalb der Abschnitte leeren (Zeitachse bleibt). Ein
   // Punkt zählt, wenn seine ganze Zeitspanne im Abschnitt liegt.
   if (s && Array.isArray(s.t)) {
@@ -387,7 +394,8 @@ function workView(w, profile) {
   if (g === "Schwimmen") {
     // Mit Bahnen-Daten nur die Zeit der Bahnen (wie Garmin), sonst Rundenzeit
     const L = work.mode === "swim" ? w.lengths : workSwimLengths(w, work);
-    if (work.mode === "interval" || !w.pace_min_per_100m) {
+    v.avg_cadence = v.max_cadence = null;
+    if (work.mode === "interval" || !w.pace_min_per_100m || !L?.length) {
       const t = L ? workSum(L.map(l => l.duration_s || 0)) : 0;
       v.pace_min_per_100m = t && work.dist_m ? secondsToPace(t / work.dist_m * 100) : speed ? secondsToPace(100 / speed) : null;
     }

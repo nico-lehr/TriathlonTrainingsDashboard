@@ -179,8 +179,8 @@ zusätzlich vom Regelwerk des Dashboards geprüft (7 feste Trainingsregeln, sieh
   erstellen und als Betreiber in den Einstellungen → **KI-Coach** eintragen.
   Er liegt dann nur auf dem Dashboard-Server; alle deine Geräte nutzen ihn.
   Mit „Für alle Personen freigeben“ dürfen auch deine Freunde Claude nutzen
-  (über dein Guthaben). Modell wählbar: Opus 5.5 (beste Qualität, Standard),
-  Sonnet 5.5 oder Haiku 5.5 (am günstigsten).
+  (über dein Guthaben). Modell wählbar: Opus 5.6 (beste Qualität, Standard),
+  Sonnet 5.6 oder Haiku 5.5 (am günstigsten).
 - **Lokal mit Ollama** (kostenlos, nichts verlässt den Rechner), wenn kein
   Claude eingerichtet ist:
   [ollama.com](https://ollama.com) auf dem Dashboard-PC installieren, dann

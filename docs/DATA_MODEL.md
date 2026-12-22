@@ -1155,8 +1155,9 @@ zurück statt erfundener Werte, wenn die nötigen Daten fehlen:
 wird aus `laps`/`stream` berechnet und je Einheit gemerkt. Reihenfolge:
 
 1. Runden mit Art (`warmup`/`cooldown`/`rest`/`recovery` gegen `interval`/`active`).
-   Lockere „aktive“ Runden fallen heraus; ein einzelner Block zählt nur, wenn er
-   mindestens zügig war (Schwellenpace/FTP/CSS im Profil, sonst Puls ab Zone 4).
+   Markierte Aufwärm-, Erholungs- und Abwärmphasen werden ausgeschlossen.
+   Auch ein einzelner lockerer Hauptteil zählt. Bei kurzen Steigerungen bleibt
+   der aktive Dauerlauf erhalten.
 2. Von Hand gedrückte Runden: zwei Tempostufen, mindestens 15 % Unterschied.
 3. Zeitreihe (Laufen: Tempo, um die Steigung bereinigt; Rad: Watt, draußen nur bei
    mindestens 3 gleich langen Abschnitten). Der Puls muss in den Abschnitten steigen.
@@ -1165,7 +1166,9 @@ wird aus `laps`/`stream` berechnet und je Einheit gemerkt. Reihenfolge:
 
 `workView(w)` ist eine Kopie mit denselben Feldnamen, Ø-Werte nur aus den
 Abschnitten, dazu `_work`. Load, Kalorien, Höhenmeter, Trainingseffekt und TRIMP
-bleiben Größen der ganzen Einheit, ebenso Listen, Kalender, Rekorde und VO2max.
+bleiben Größen der ganzen Einheit, ebenso Rekorde und VO2max.
+Listen, Kalender, Vergleich und Diagramme nutzen für Leistungswerte die Übungsphase.
+Der KI-Kontext enthält die Mittelwerte beider Bereiche getrennt.
 `sameWorkKind(a, b)` sorgt dafür, dass Puls und Tempo nur zwischen gleichartigen
 Einheiten verglichen werden.
 

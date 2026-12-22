@@ -47,7 +47,7 @@ sys.path.insert(0, ROOT)
 
 from backend import claude_api  # noqa: E402
 
-MODELS = {"haiku": "claude-haiku-5-5", "sonnet": "claude-sonnet-5-5", "opus": "claude-opus-5-5"}
+MODELS = {"haiku": "claude-haiku-5-5", "sonnet": "claude-sonnet-5-6", "opus": "claude-opus-5-6"}
 PROMPTS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "prompts.json")
 # Grobe Antwortlaenge (Tokens inkl. Nachdenken) je Aufgabe - nur fuer die Kostenvorschau
 EST_OUT = {"plan": 9000, "dailycheck": 2500, "alternative": 1500, "mobility": 3000, "chat": 1500,

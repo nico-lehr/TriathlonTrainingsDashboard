@@ -69,6 +69,13 @@ test("6 × 400 m aus den Runden: Tempo, Puls, Dauer und Strecke nur aus den Inte
   assert.match(call("workSummaryText", w), /^6 × 400 m, zusammen 9:36 min, 2,4 km, Ø 4:00 min\/km, Ø HF \d+, Pulsspitze je Abschnitt Ø 17\d, gleichmäßig durchgezogen$/);
 });
 
+test("Kurze Steigerungen behalten den aktiven Dauerlauf, ohne Einlaufen und Trabpausen", () => {
+  const v = call("workView", build("Laufen", [[600, 2.6, 135, "warmup"], [1500, 2.8, 145, "active"], ...rep(5, [20, 5, 155, "interval"], [60, 2.3, 140, "recovery"])]));
+  assert.strictEqual(v.duration_s, 1600);
+  assert.strictEqual(v.distance_km, 4.7);
+  assert.strictEqual(v._work.segments.length, 6);
+});
+
 test("Ohne Runden: dieselben Intervalle aus Tempo- und Pulskurve", () => {
   const k = call("workSegments", build("Laufen", VO2, { laps: false }));
   assert.strictEqual(k.source, "stream");
@@ -98,14 +105,40 @@ test("Lockerer Teil, der auch 'Intervall' heißt, und Auto-Runden im Intervall",
   assert.strictEqual(call("workSegments", km).label, "2 × 2 km");
 });
 
+test("Markierte Randphasen entfallen auch bei lockerem Hauptteil und kurzen Übungen", () => {
+  for (const [seconds, kind] of [[2400, "interval"], [60, "active"]]) {
+    const w = build("Laufen", [[600, 2.4, 130, "warmup"], [seconds, 2.8, 145, kind], [600, 2.4, 135, "cooldown"]]);
+    const v = call("workView", w);
+    assert.strictEqual(v.duration_s, seconds);
+    assert.strictEqual(v.avg_hr, w.laps[1].hr);
+    assert.strictEqual(v.pace_min_per_km, "5:57");
+    assert.strictEqual(w.duration_s, seconds + 1200);
+    assert.strictEqual(v.training_load, w.training_load);
+  }
+  const swim = build("Schwimmen", [[200, 1, 140, "warmup"], [100, 1, 140, "active"],
+    [30, 0, 115, "recovery"], [100, 1, 140, "active"], [200, 1, 140, "cooldown"]]);
+  const v = call("workView", swim);
+  assert.strictEqual(v.duration_s, 200);
+  assert.strictEqual(v.distance_km, 0.2);
+  assert.strictEqual(v.pace_min_per_100m, "1:40");
+  assert.strictEqual(v.stream.hr[0], null);
+  assert.strictEqual(v.stream.hr.at(-1), null);
+});
+
+test("Fehlende Hauptteil-Daten werden nicht aus der ganzen Einheit übernommen", () => {
+  const w = build("Rad", [[300, 6, 125, "warmup", 100], [3600, 8, 155, "active", 160], [300, 6, 120, "cooldown", 100]]);
+  w.stream = null;
+  Object.assign(w.laps[1], { hr: null, dist_m: null, power: null, speed: null, np: null });
+  const v = call("workView", w);
+  for (const key of ["avg_hr", "avg_power_w", "distance_km", "speed_kmh"]) assert.strictEqual(v[key], null, key);
+});
+
 test("Normale Einheiten bleiben unverändert", () => {
   const none = (name, w) => { assert.strictEqual(call("workSegments", w), null, name); assert.strictEqual(call("workView", w), w, name); };
   none("Dauerlauf mit km-Runden", (() => { const w = build("Laufen", rep(8, [360, 2.8, 145, "active"])); w.laps.forEach(l => { l.trigger = "distance"; }); return w; })());
-  none("lockeres Workout mit Ein-/Auslaufen", build("Laufen", [[600, 2.4, 130, "warmup"], [2400, 2.8, 145, "interval"], [600, 2.4, 135, "cooldown"]]));
   none("Steigerungslauf", build("Laufen", [[900, 2.7, 140], [900, 3.0, 150], [900, 3.4, 162], [600, 3.8, 172]], { laps: false }));
   none("unruhiger Steigerungslauf", build("Laufen", [[1200, 2.8, 145], ...rep(6, [100, 3.32, 156], [100, 3.08, 154]), [900, 3.7, 172]], { laps: false }));
   none("Ampelstopps", build("Laufen", rep(6, [400, 3.6, 165], [40, 0, 140]), { laps: false }));
-  none("ein paar Steigerungen am Ende", build("Laufen", [[600, 2.6, 135, "warmup"], [1500, 2.8, 145, "active"], ...rep(5, [20, 5, 155, "interval"], [60, 2.3, 140, "recovery"])]));
   // bergab schnell, bergauf langsam bei gleicher Anstrengung
   let hill = 0; const parts = rep(6, [240, 2.9, 168], [180, 4.0, 150]);
   none("hügeliger Lauf", build("Laufen", parts, { laps: false, alt: d => { const p = d % (240 * 2.9 + 180 * 4); return p < 696 ? p * 0.06 : 41.8 - (p - 696) * 0.058; } }));
@@ -195,8 +228,10 @@ test("6 × 400 m: getrennte Daten in Analyse, Chat, Plan, Tagescheck und Morgenb
       assert.strictEqual(request.path, available ? "ai/claude/chat" : "ai/chat");
       assert.match(request.prompt, /6 × 400 m, zusammen 9:36 min, 2,4 km, Ø 4:00 min\/km/);
       assert.ok(request.prompt.includes("Ø HF " + effort.avg_hr));
-      assert.ok(!request.prompt.includes("Ø HF " + w.avg_hr));
-      assert.ok(!request.prompt.includes(w.pace_min_per_km + " min/km"));
+      const total = request.prompt.split(/Übungsphase \(für Leistung maßgeblich\)|BELASTUNG \(maßgeblich\)/)[0];
+      assert.ok(total.includes("Ø HF " + w.avg_hr));
+      assert.ok(total.includes(w.pace_min_per_km + " min/km"));
+      assert.ok(!total.includes("Ø HF " + effort.avg_hr));
       assert.match(request.prompt, /Zeit dazwischen separat: 5 × Ø 120 s/);
       assert.match(request.prompt, /Load 90/);
     }
@@ -210,7 +245,7 @@ test("Rolle: Leistungswerte und FTP-Anteil stammen aus dem Arbeitsblock", () => 
   const ctx = coachContext([w]);
   const prompt = ctx.buildWorkoutAnalysisPrompt(w, []);
   assert.match(prompt, /BELASTUNG .*4 × 8 min.*Ø 260 W.*NP 260 W.*104% FTP/);
-  assert.ok(!prompt.includes("Ø " + w.avg_power_w + " W"));
+  assert.ok(prompt.split("BELASTUNG (maßgeblich)")[0].includes("Ø " + w.avg_power_w + " W"));
   assert.match(ctx.chatWorkoutLine(w), /Ø 260 W/);
 });
 
@@ -223,5 +258,5 @@ test("Tipps für geplantes Training: keine gemeinsamen Durchschnitte für Interv
   assert.match(prompt, /Ø HF bisher: 141 bpm/);
   assert.match(ctx.chatWorkoutLine(easy), /Ø HF 141/);
   const swim = build("Schwimmen", rep(5, [260, 200 / 260, 140, "active"], [40, 0, 105, "rest"]), { pace_min_per_100m: "2:10" });
-  assert.match(ctx.ctxTrainingLine(swim), /25 min.*21:40 min.*2:10 min\/100m/);
+  assert.match(ctx.ctxTrainingLine(swim), /25 min.*2:30 min\/100m inkl. Pausen.*21:40 min.*2:10 min\/100m/);
 });

@@ -253,6 +253,7 @@ function renderWeekly(data) {
 
 
 function renderHR(data) {
+  data = data.map(w => workView(w));
   const el = document.getElementById("chart-hr");
   const legendEl = document.getElementById("legend-hr");
   legendEl.innerHTML = `<span class="item"><span class="swatch line" style="background:var(--c-hr-avg)"></span>Ø HF</span>
@@ -281,7 +282,9 @@ function renderHR(data) {
 
   function line(key, color) {
     let d = "";
-    pts.forEach((p, i) => { d += (i === 0 ? "M" : "L") + x(i) + " " + y(p[key]) + " "; });
+    pts.forEach((p, i) => {
+      if (p[key] != null) d += (i === 0 || pts[i - 1][key] == null ? "M" : "L") + x(i) + " " + y(p[key]) + " ";
+    });
     const path = svgEl("path", { d, fill: "none", stroke: color, "stroke-width": 2, "stroke-linecap": "round", "stroke-linejoin": "round", class: "chart-line", style: "--sw:2" });
     svg.appendChild(path);
     animateDraw(path, 800);
@@ -294,8 +297,9 @@ function renderHR(data) {
 
   pts.forEach((p, i) => {
     [["avg_hr", "var(--c-hr-avg)"], ["max_hr", "var(--c-hr-max)"]].forEach(([key, color]) => {
+      if (p[key] == null) return;
       const dot = svgEl("circle", { cx: x(i), cy: y(p[key]), r: 4, fill: color, stroke: "var(--surface-1)", "stroke-width": 2 });
-      dot.addEventListener("mousemove", e => { showTip(e, `<b>${p.sport}</b> · ${fmtDate(p._date)}<br>Ø ${p.avg_hr} bpm · Max ${p.max_hr} bpm`, el); highlightChartLine(pathByKey[key], hrPaths); });
+      dot.addEventListener("mousemove", e => { showTip(e, `<b>${p.sport}</b> · ${fmtDate(p._date)}<br>${p._work ? "Übungsphase · " : ""}Ø ${p.avg_hr} bpm · Max ${p.max_hr ?? "–"} bpm`, el); highlightChartLine(pathByKey[key], hrPaths); });
       dot.addEventListener("mouseleave", () => { hideTip(); clearChartLineHighlight(hrPaths); });
       svg.appendChild(dot);
     });
@@ -616,6 +620,7 @@ function renderACWR() {
    Ausdauerwissenschaft gängigen ~80/10/10-Richtwert verglichen. */
 
 function renderTrainingFocus(data) {
+  data = data.map(w => workView(w));
   const el = document.getElementById("chart-focus");
   const pts = data.filter(w => w.avg_hr && w.duration_min);
   if (!pts.length) { el.innerHTML = "<p class='empty-note'>Keine HF-Daten im gewählten Zeitraum.</p>"; return; }
@@ -876,6 +881,7 @@ function renderMonotony() {
 /** Generische kleine Linien-Chart-Komponente (Pace-Kacheln + Detail-Modal) */
 
 function renderPace(data) {
+  data = data.map(w => workView(w));
   const container = document.getElementById("chart-pace");
   // filter/valueOf sind optional: das Rad-Chart muss Indoor-Einheiten
   // ausschließen, weil die simulierte Plattform-Geschwindigkeit die
@@ -891,7 +897,7 @@ function renderPace(data) {
   configs.forEach(cfg => {
     const getValue = cfg.getValue || (w => w[cfg.key]);
     const pts = data.filter(w => w.sport === cfg.sport && w._date && getValue(w) != null && (!cfg.filter || cfg.filter(w)))
-      .map(w => { const raw = getValue(w); return { date: w._date, raw: cfg.invert ? raw : fmtNum(raw, cfg.unit === "W" ? 0 : 1), val: cfg.invert ? paceToSeconds(raw) : raw, distance: cfg.unit === "W" ? null : w.distance_km }; })
+      .map(w => { const raw = getValue(w); return { date: w._date, work: !!w._work, raw: cfg.invert ? raw : fmtNum(raw, cfg.unit === "W" ? 0 : 1), val: cfg.invert ? paceToSeconds(raw) : raw, distance: cfg.unit === "W" ? null : w.distance_km }; })
       .sort((a, b) => a.date - b.date);
 
     // Kacheln, die ohne passende Daten gar nicht erscheinen sollen (Indoor-Watt),
@@ -910,7 +916,7 @@ function renderPace(data) {
 
     drawMiniLine(chartHost, pts.map(p => ({
       y: p.val, raw: p.raw, xLabel: fmtDate(p.date),
-      tooltip: `<b>${fmtDate(p.date)}</b><br>${p.raw} ${cfg.unit}${p.distance ? ` · ${fmtNum(p.distance, 2)} km` : ""}`
+      tooltip: `<b>${fmtDate(p.date)}</b><br>${p.work ? "Übungsphase · " : ""}${p.raw} ${cfg.unit}${p.distance ? ` · ${fmtNum(p.distance, 2)} km` : ""}`
     })), { color: cfg.color, unit: cfg.unit, invert: cfg.invert, fmtAxis: v => cfg.invert ? secondsToPace(v) : fmtNum(v, 1) });
   });
 }

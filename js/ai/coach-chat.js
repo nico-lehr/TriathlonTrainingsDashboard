@@ -84,19 +84,20 @@ function chatWorkoutLine(w) {
   const bits = [chatDay(chatWorkoutDay(w)), w.sport];
   const name = chatWorkoutName(w);
   if (name) bits.push(`„${name}“`);
+  if (typeof ctxWorkText === "function" && ctxWorkText(w)) {
+    bits[1] = ctxTrainingLine(w);
+    if (w.rpe != null) bits.push(`RPE ${chatNum(w.rpe, 0)}/10`);
+    return `- ${bits.join(" · ")}`;
+  }
   if (w.distance_km != null) bits.push(w.sport === "Schwimmen" ? `${Math.round(w.distance_km * 1000).toLocaleString("de-DE")} m` : `${chatNum(w.distance_km, 1)} km`);
   if (w.duration_min != null) bits.push(`${Math.round(w.duration_min)} min`);
-  const work = typeof ctxWorkText === "function" ? ctxWorkText(w) : "";
   if (w.training_load != null) bits.push(`Load ${Math.round(w.training_load)}`);
   if (w.rpe != null) bits.push(`RPE ${chatNum(w.rpe, 0)}/10`);
-  if (work) bits.push(`davon nur die Belastung ohne Pausen (maßgeblich): ${work}`);
-  else {
-    if (w.pace_min_per_km) bits.push(`${w.pace_min_per_km} min/km`);
-    else if (w.pace_min_per_100m) bits.push(`${w.pace_min_per_100m} min/100m`);
-    else if (w.speed_kmh != null && w.sport === "Rad") bits.push(`${chatNum(w.speed_kmh, 1)} km/h`);
-    if (w.avg_power_w != null) bits.push(`Ø ${Math.round(w.avg_power_w)} W`);
-    if (w.avg_hr != null) bits.push(`Ø HF ${w.avg_hr}`);
-  }
+  if (w.pace_min_per_km) bits.push(`${w.pace_min_per_km} min/km`);
+  else if (w.pace_min_per_100m) bits.push(`${w.pace_min_per_100m} min/100m`);
+  else if (w.speed_kmh != null && w.sport === "Rad") bits.push(`${chatNum(w.speed_kmh, 1)} km/h`);
+  if (w.avg_power_w != null) bits.push(`Ø ${Math.round(w.avg_power_w)} W`);
+  if (w.avg_hr != null) bits.push(`Ø HF ${w.avg_hr}`);
   return `- ${bits.join(" · ")}`;
 }
 

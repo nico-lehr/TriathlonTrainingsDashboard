@@ -8,6 +8,10 @@ function ctxWorkText(w) {
   const k = view._work;
   if (!k) return "";
   const parts = [workSummaryText(view)];
+  if (view.normalized_power_w != null) parts.push(`NP ${Math.round(view.normalized_power_w)} W`);
+  if (view.avg_power_w && view.speed_kmh != null && sportGroup(w.sport) === "Rad") {
+    parts.push(`Ø ${fmtNum(view.speed_kmh, 1)} km/h`);
+  }
   if (view.avg_cadence != null && k.mode === "interval" && sportGroup(w.sport) !== "Schwimmen") {
     parts.push(`Ø Kadenz ${Math.round(view.avg_cadence)}`);
   }
@@ -20,13 +24,35 @@ function ctxWorkText(w) {
   return parts.join(", ");
 }
 
+// Die Originalwerte sind Kontext für den Gesamtaufwand. Für Vergleiche
+// ausschließlich die getrennt ausgewiesene Übungsphase verwenden.
+function ctxTotalMetrics(w) {
+  const values = [];
+  if (w.pace_min_per_km) values.push(`Ø ${w.pace_min_per_km} min/km`);
+  else if (w.sport === "Schwimmen" && w.distance_km > 0 && (w.duration_s || w.duration_min)) {
+    // Die gespeicherte Schwimm-Pace enthält oft nur Zeit in Bewegung.
+    const seconds = w.duration_s || w.duration_min * 60;
+    values.push(`Ø ${secondsToPace(seconds / (w.distance_km * 10))} min/100m inkl. Pausen`);
+  } else if (w.pace_min_per_100m) values.push(`Ø ${w.pace_min_per_100m} min/100m`);
+  else if (w.speed_kmh != null) values.push(`Ø ${fmtNum(w.speed_kmh, 1)} km/h`);
+  if (w.avg_hr != null) values.push(`Ø HF ${Math.round(w.avg_hr)}`);
+  if (w.avg_power_w != null) values.push(`Ø ${Math.round(w.avg_power_w)} W`);
+  if (w.normalized_power_w != null) values.push(`NP ${Math.round(w.normalized_power_w)} W`);
+  if (w.avg_cadence != null && w.sport !== "Schwimmen") values.push(`Ø Kadenz ${Math.round(w.avg_cadence)}`);
+  return values.join(", ");
+}
+
 function ctxTrainingLine(w, withHr = false) {
   const work = ctxWorkText(w);
   const parts = [];
   if (w.duration_min != null) parts.push(`${Math.round(w.duration_min)} min`);
   if (w.training_load != null) parts.push(`Load ${Math.round(w.training_load)}`);
-  if (work) parts.push(`nur Belastung ohne Pausen: ${work}`);
-  else if (withHr && w.avg_hr) parts.push(`Ø HF gesamt ${Math.round(w.avg_hr)}`);
+  if (work) {
+    if (w.distance_km != null) parts.push(`${fmtNum(w.distance_km, 2)} km`);
+    parts.push(ctxTotalMetrics(w));
+    return `${w.sport} gesamt (Umfang inkl. Aufwärmen, Erholung und Abwärmen): ${parts.filter(Boolean).join(", ")} | Übungsphase (für Leistung maßgeblich): ${work}`;
+  }
+  if (withHr && w.avg_hr) parts.push(`Ø HF gesamt ${Math.round(w.avg_hr)}`);
   return w.sport + (parts.length ? " gesamt " + parts.join(", ") : "");
 }
 
@@ -619,10 +645,11 @@ function workoutTimelineContextLines(w, now = new Date()) {
   if (after.length) {
     const bits = after.map(o => {
       const note = typeof getWorkoutNote === "function" ? getWorkoutNote(o.file) : null;
-      const work = ctxWorkText(o);
-      const pace = work ? ` gesamt, nur Belastung: ${work}` : o.pace_min_per_100m ? ` ${o.pace_min_per_100m} min/100m` : o.pace_min_per_km ? ` ${o.pace_min_per_km} min/km` : "";
+      const pace = o.pace_min_per_100m ? ` ${o.pace_min_per_100m} min/100m` : o.pace_min_per_km ? ` ${o.pace_min_per_km} min/km` : "";
       const dist = o.distance_km != null ? (o.sport === "Schwimmen" ? ` ${Math.round(o.distance_km * 1000)} m` : ` ${fmtNum(o.distance_km, 1)} km`) : "";
-      return `${WEEKDAY_FULL_DE[o._date.getDay()].slice(0, 2)} ${fmtDate(o._date)} ${o.sport}${workoutDisplayName(o) ? ` „${workoutDisplayName(o)}“` : ""}${dist}${o.duration_min ? ` ${Math.round(o.duration_min)} min` : ""}${pace}${note && note.note ? ` – Notiz: "${note.note}"` : ""}`;
+      const title = workoutDisplayName(o) ? ` „${workoutDisplayName(o)}“` : "";
+      const details = ctxWorkText(o) ? ctxTrainingLine(o) + title : `${o.sport}${title}${dist}${o.duration_min ? ` ${Math.round(o.duration_min)} min` : ""}${pace}`;
+      return `${WEEKDAY_FULL_DE[o._date.getDay()].slice(0, 2)} ${fmtDate(o._date)} ${details}${note && note.note ? ` – Notiz: "${note.note}"` : ""}`;
     });
     lines.push(`SEIT dieser Einheit schon absolviert (danach, nicht davor): ${bits.join(" | ")}`);
   } else {
@@ -658,7 +685,7 @@ function buildWorkoutAnalysisContext(w, comparable) {
   const power = [];
   if (indoor) {
     if (!view._work && view.avg_power_w != null) power.push(`Ø ${Math.round(view.avg_power_w)} W`);
-    if (view.normalized_power_w != null) power.push(`NP ${Math.round(view.normalized_power_w)} W`);
+    if (!view._work && view.normalized_power_w != null) power.push(`NP ${Math.round(view.normalized_power_w)} W`);
     const kg = (typeof athleteProfile !== "undefined" && athleteProfile) ? athleteProfile.weightKg : null;
     if (kg && view.avg_power_w != null) power.push(`${fmtNum(view.avg_power_w / kg, 2)} W/kg`);
     const ftp = (typeof athleteProfile !== "undefined" && athleteProfile) ? athleteProfile.ftpWatts : null;
@@ -668,7 +695,8 @@ function buildWorkoutAnalysisContext(w, comparable) {
   if (!view._work) bits.push(...power);
   if (w.distance_km != null) bits.push(w.sport === "Schwimmen" ? `${Math.round(w.distance_km * 1000)} m` : `${fmtNum(w.distance_km, 2)} km${indoor ? " (virtuell)" : ""}`);
   if (w.duration_min != null) bits.push(`${fmtNum(w.duration_min, 0)} min`);
-  if (!view._work) {
+  if (view._work) bits.push(ctxTotalMetrics(w));
+  else {
     if (paceOrSpeed) bits.push(paceOrSpeed);
     if (w.avg_hr != null) bits.push(`Ø HF ${w.avg_hr}`);
     if (w.avg_cadence != null) bits.push(`Ø Kadenz ${Math.round(w.avg_cadence)}`);
@@ -684,7 +712,7 @@ function buildWorkoutAnalysisContext(w, comparable) {
   lines.push(`Diese Einheit (gesamt): ${bits.filter(Boolean).join(" | ")}`);
   if (view._work) {
     lines.push(`BELASTUNG (maßgeblich): ${[ctxWorkText(w), ...power].join(" | ")}`);
-    lines.push("Runden nur zur Einordnung des Ablaufs verwenden. Erholung, Ein- und Auslaufen getrennt betrachten. Fehlende Belastungswerte nicht aus Gesamtwerten ableiten.");
+    lines.push("Gesamtwerte inklusive Aufwärmen, Pausen und Abwärmen nur für Umfang und Ermüdung verwenden. Leistung nur anhand der Übungsphase bewerten. Fehlende Belastungswerte nicht aus Gesamtwerten ableiten.");
   }
   if (typeof ctxLapsLine === "function") {
     const lapLine = ctxLapsLine(w);
@@ -806,11 +834,11 @@ function buildLessonsContext(pw, comparable) {
   const efforts = [];
   for (const w of comparable) {
     const work = ctxWorkText(w);
-    if (work) efforts.push(`${w._date ? fmtDate(w._date) + " " : ""}${work}`);
+    if (work) efforts.push(`${w._date ? fmtDate(w._date) + " " : ""}${ctxTrainingLine(w)}`);
     else continuous.push(w);
   }
   if (efforts.length) {
-    lines.push("Nur Belastung ohne Pausen je Einheit. Nur ähnlich lange Intervalle vergleichen:\n" + efforts.join("\n"));
+    lines.push("Gesamtwerte nur für den Umfang. Nur die Übungsphasen ähnlich langer Intervalle vergleichen:\n" + efforts.join("\n"));
   }
   if (continuous.length) {
     lines.push(`Ganze Einheiten ohne erkannte Abschnitte (${continuous.length}), keine Intervallwerte:`);

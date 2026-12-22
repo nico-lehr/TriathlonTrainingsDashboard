@@ -174,6 +174,20 @@ class ClaudeTest(unittest.TestCase):
         self.assertEqual(self.put(self.admin, key="sk-ant mit leerzeichen und so weiter").status_code, 400)
         self.assertEqual(FakeClient.calls, [])
 
+    def test_upgrade_55_behaelt_modellfamilie_und_aufgaben(self):
+        old = {"model": "claude-sonnet-5-5", "task_models": {
+            "plan": "claude-opus-5-5", "chat": "claude-sonnet-5-5", "coach": "claude-haiku-5-5"}}
+        with mock.patch.object(claude_api, "_read", return_value=old):
+            status = claude_api.status(True)
+        self.assertEqual(status["model"], "claude-sonnet-5-6")
+        self.assertEqual(status["task_models"]["plan"], "claude-opus-5-6")
+        for task in ("plan", "planbatch", "dailycheck"):
+            self.assertEqual(claude_api.model_for(old, task), "claude-opus-5-6")
+        self.assertEqual(claude_api.model_for(old, "analysis"), "claude-sonnet-5-6")
+        self.assertEqual(claude_api.model_for(old, "chat"), "claude-sonnet-5-6")
+        self.assertEqual(claude_api.model_for(old, "morning"), "claude-haiku-5-5")
+        self.assertEqual(claude_api.cost_micro_usd("claude-sonnet-5-6", 1000, 1000), 12000)
+
     def test_chat_mit_schema_und_fallback(self):
         self.put(self.admin, key=KEY)
         schema = {"type": "object", "properties": {"ok": {"type": "boolean"}}, "required": ["ok"], "additionalProperties": False}
@@ -182,7 +196,7 @@ class ClaudeTest(unittest.TestCase):
         kind, kw = FakeClient.calls[-1]
         self.assertEqual(kind, "beta")  # Opus: mit Ausweich-Modell bei Ablehnung
         self.assertEqual(kw["fallbacks"], "default")
-        self.assertEqual(kw["model"], "claude-opus-5-5")
+        self.assertEqual(kw["model"], "claude-opus-5-6")
         self.assertEqual(kw["output_config"]["format"], {"type": "json_schema", "schema": schema})
         self.assertEqual(kw["max_tokens"], claude_api.MAX_TOKENS["mobility"])
         self.assertNotIn("thinking", kw)
@@ -206,29 +220,29 @@ class ClaudeTest(unittest.TestCase):
 
     def test_modell_je_aufgabe_gilt_fuer_alle(self):
         self.put(self.admin, key=KEY, shared=True)
-        r = self.put(self.admin, task_models={"analysis": "claude-sonnet-5-5", "coach": "claude-haiku-5-5"})
+        r = self.put(self.admin, task_models={"analysis": "claude-sonnet-5-6", "coach": "claude-haiku-5-5"})
         self.assertEqual(r.status_code, 200, r.get_json())
-        self.assertEqual(r.get_json()["data"]["task_models"], {"analysis": "claude-sonnet-5-5", "coach": "claude-haiku-5-5"})
+        self.assertEqual(r.get_json()["data"]["task_models"], {"analysis": "claude-sonnet-5-6", "coach": "claude-haiku-5-5"})
         self.assertEqual([g["id"] for g in r.get_json()["data"]["task_groups"]], ["plan", "analysis", "coach", "chat", "mobility"])
 
         def model(headers, task):
             self.client.post("/api/v1/ai/claude/chat", headers=headers, json={"prompt": "x", "task": task})
             return FakeClient.calls[-1][1]["model"]
-        self.assertEqual(model(self.friend, "plan"), "claude-opus-5-5")  # ohne eigene Wahl: Standard
-        self.assertEqual(model(self.friend, "analysis"), "claude-sonnet-5-5")
-        self.assertEqual(model(self.friend, "lessons"), "claude-sonnet-5-5")
+        self.assertEqual(model(self.friend, "plan"), "claude-opus-5-6")  # ohne eigene Wahl: Standard
+        self.assertEqual(model(self.friend, "analysis"), "claude-sonnet-5-6")
+        self.assertEqual(model(self.friend, "lessons"), "claude-sonnet-5-6")
         self.assertEqual(model(self.admin, "morning"), "claude-haiku-5-5")
         self.assertEqual(model(self.admin, ""), "claude-haiku-5-5")
         # Chat: eigener Standard Haiku, auch wenn das allgemeine Standard-Modell anders ist
         self.assertEqual(model(self.friend, "chat"), "claude-haiku-5-5")
-        self.put(self.admin, task_models={"chat": "claude-sonnet-5-5"})
-        self.assertEqual(model(self.friend, "chat"), "claude-sonnet-5-5")
+        self.put(self.admin, task_models={"chat": "claude-sonnet-5-6"})
+        self.assertEqual(model(self.friend, "chat"), "claude-sonnet-5-6")
         self.put(self.admin, task_models={"chat": ""})
         self.assertEqual(model(self.friend, "chat"), "claude-haiku-5-5")
         # "" setzt auf den Standard zurück, der Standard selbst bleibt wählbar
-        self.put(self.admin, task_models={"analysis": ""}, model="claude-sonnet-5-5")
-        self.assertEqual(model(self.admin, "analysis"), "claude-sonnet-5-5")
-        self.assertEqual(model(self.admin, "plan"), "claude-sonnet-5-5")
+        self.put(self.admin, task_models={"analysis": ""}, model="claude-sonnet-5-6")
+        self.assertEqual(model(self.admin, "analysis"), "claude-sonnet-5-6")
+        self.assertEqual(model(self.admin, "plan"), "claude-sonnet-5-6")
         # nur der Betreiber, nur bekannte Gruppen und Modelle
         self.assertEqual(self.put(self.friend, task_models={"plan": "claude-haiku-5-5"}).status_code, 403)
         self.assertEqual(self.put(self.admin, task_models={"plan": "gpt-4"}).status_code, 400)
@@ -257,7 +271,7 @@ class ClaudeTest(unittest.TestCase):
         self.assertEqual(self.put(self.admin, plan_effort="max").status_code, 400)
 
     def _fertig(self, bid, text='{"workouts": []}', stop="end_turn", kind="succeeded"):
-        msg = types.SimpleNamespace(stop_reason=stop, model="claude-opus-5-5",
+        msg = types.SimpleNamespace(stop_reason=stop, model="claude-opus-5-6",
                                     usage=types.SimpleNamespace(input_tokens=10_000, output_tokens=4_000),
                                     content=[types.SimpleNamespace(type="text", text=text)])
         FakeClient.batches[bid] = {"status": "ended",
@@ -272,7 +286,7 @@ class ClaudeTest(unittest.TestCase):
         kind, kw = FakeClient.calls[-1]
         self.assertEqual(kind, "batch_create")
         params = kw["requests"][0]["params"]
-        self.assertEqual(params["model"], "claude-opus-5-5")
+        self.assertEqual(params["model"], "claude-opus-5-6")
         self.assertEqual(params["output_config"], {"effort": "low"})
         self.assertNotIn("fallbacks", params)  # gibt es bei Sammelauftraegen nicht
         self.assertEqual(params["messages"], [{"role": "user", "content": "Plan bitte"}])
@@ -293,8 +307,8 @@ class ClaudeTest(unittest.TestCase):
         self.assertEqual(task, "planbatch")
         self.assertEqual((tokens["in"], tokens["out"], tokens["batch"]), (10_000, 4_000, True))
         # Opus: 10.000 x 4 $ + 4.000 x 20 $ je Mio. = 0,12 $ - halbiert 0,06 $
-        self.assertEqual(claude_api.cost_micro_usd("claude-opus-5-5", 10_000, 4_000, batch=True), 60_000)
-        self.assertEqual(claude_api.cost_micro_usd("claude-opus-5-5", 10_000, 4_000), 120_000)
+        self.assertEqual(claude_api.cost_micro_usd("claude-opus-5-6", 10_000, 4_000, batch=True), 60_000)
+        self.assertEqual(claude_api.cost_micro_usd("claude-opus-5-6", 10_000, 4_000), 120_000)
         # Die Auftrags-Datei ist nur fuer den eigenen Benutzer lesbar
         self.assertEqual(stat.S_IMODE(os.stat(os.path.join(self.dir, claude_api.BATCH_FILE)).st_mode), 0o600)
 

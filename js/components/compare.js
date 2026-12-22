@@ -51,11 +51,11 @@ function openComparePicker(baseWorkout) {
     <p class="modal-sub">Basis: <b>${escapeHtml(groupLabel)}</b>${baseWorkout._date ? " · " + fmtDateFull(baseWorkout._date) : ""} — wähle bis zu ${COMPARE_MAX_EXTRA} weitere ${escapeHtml(groupLabel)}-Einheiten zum Vergleich.</p>
     ${candidates.length ? `
     <div class="compare-picker-list">
-      ${candidates.map(w => `
+      ${candidates.map(w => workView(w)).map(w => `
         <label class="compare-picker-item">
           <input type="checkbox" value="${encodeURIComponent(w.file)}">
           <span class="compare-picker-item-main">${w._date ? fmtDateWeekday(w._date) : "–"} · ${w.duration_min != null ? fmtNum(w.duration_min, 0) + " min" : "–"}</span>
-          <span class="compare-picker-item-sub">${paceOrSpeedDisplay(w)}${w.avg_hr != null ? " · Ø " + w.avg_hr + " bpm" : ""}</span>
+          <span class="compare-picker-item-sub">${w._work ? "Übungsphase · " : ""}${paceOrSpeedDisplay(w)}${w.avg_hr != null ? " · Ø " + w.avg_hr + " bpm" : ""}</span>
         </label>`).join("")}
     </div>
     <p class="compare-picker-hint" id="compare-picker-hint"></p>
@@ -132,17 +132,18 @@ function bestIndexOf(values) {
   return bestI;
 }
 
-function renderCompareView(workouts) {
+function renderCompareView(whole) {
+  const workouts = whole.map(w => workView(w));
   const body = document.getElementById("compare-body");
   const legendHtml = workouts.map((w, i) => `
-    <span class="item"><span class="swatch" style="background:${COMPARE_COLORS[i]}"></span>${w._date ? fmtDateWeekday(w._date) : "–"} · ${w.sport}</span>`).join("");
+    <span class="item"><span class="swatch" style="background:${COMPARE_COLORS[i]}"></span>${w._date ? fmtDateWeekday(w._date) : "–"} · ${w.sport}${w._work ? " · nur Übungsphase" : ""}</span>`).join("");
 
   // Zusatz-Kennzahlen je Einheit einmal vorab berechnen (reuse bestehender
   // Analytics, s.o.) statt sie mehrfach in Tabelle + Zusammenfassung neu zu
   // berechnen.
   const paceVals = workouts.map(paceSortValue);
-  const loadStats = workouts.map(computeTrainingLoadStats); // TRIMP/Stress-Score, null falls Profil/Pulsdaten fehlen
-  const negSplits = workouts.map(computeNegSplitPercent); // %, positiv = 2. Hälfte schneller
+  const loadStats = whole.map(computeTrainingLoadStats); // TRIMP/Stress-Score, null falls Profil/Pulsdaten fehlen
+  const negSplits = workouts.map(w => w._work ? null : computeNegSplitPercent(w)); // %, positiv = 2. Hälfte schneller
 
   const bestPaceI = bestIndexOf(paceVals);
   const bestNegSplitI = bestIndexOf(negSplits.map(v => v != null ? -v : null)); // größter (positivster) Wert = beste Auszeichnung
@@ -204,6 +205,7 @@ function renderCompareView(workouts) {
       <h3>Workouts vergleichen</h3>
     </div>
     <div class="legend compare-legend">${legendHtml}</div>
+    ${workouts.some(w => w._work) ? '<p class="modal-sub">Höhenmeter, Kalorien, Load und TRIMP gelten für die ganze Einheit.</p>' : ""}
     ${summaryHtml}
     <div class="cal-view-toggle compare-mode-toggle" id="compare-mode-toggle">
       <button class="cal-view-btn${compareMode === "overlay" ? " active" : ""}" data-mode="overlay" type="button">Übereinander</button>

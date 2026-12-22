@@ -20,22 +20,32 @@ KEY_FILE = "claude_api.json"
 
 # Auswahl in den Einstellungen - Reihenfolge = Anzeige. Standard: Opus.
 MODELS = {
-    "claude-opus-5-5": "Claude Opus 5.5 – beste Qualität",
-    "claude-sonnet-5-5": "Claude Sonnet 5.5 – ausgewogen",
+    "claude-opus-5-6": "Claude Opus 5.6 – beste Qualität",
+    "claude-sonnet-5-6": "Claude Sonnet 5.6 – ausgewogen",
     "claude-haiku-5-5": "Claude Haiku 5.5 – am günstigsten",
 }
-DEFAULT_MODEL = "claude-opus-5-5"
+DEFAULT_MODEL = "claude-opus-5-6"
 # Bei einer Ablehnung durch die Sicherheitsfilter springt die API selbst auf
 # ein passendes anderes Modell um ("default"); Haiku kennt das nicht.
-FALLBACK_MODELS = {"claude-opus-5-5", "claude-sonnet-5-5"}
+FALLBACK_MODELS = {"claude-opus-5-6", "claude-sonnet-5-6"}
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
 
-# Preise in US-Dollar je 1 Million Tokens (Eingabe, Ausgabe), Stand Oktober 2026,
+# Bestehende Auswahl je Aufgabe in der gleichen Modellfamilie weiterführen.
+MODEL_UPGRADES = {"claude-opus-5-5": "claude-opus-5-6", "claude-sonnet-5-5": "claude-sonnet-5-6"}
+
+
+def _current_model(model):
+    return MODEL_UPGRADES.get(model, model) if isinstance(model, str) else None
+
+
+# Preise in US-Dollar je 1 Million Tokens (Eingabe, Ausgabe), Stand Dezember 2026,
 # fuer die Kostenstatistik (Mehr -> Statistik). Die Kosten werden beim Aufruf
 # mit dem dann gueltigen Preis gespeichert - eine spaetere Preisaenderung
 # veraendert alte Werte nicht. Auch Modelle, auf die die API bei einer
 # Ablehnung selbst ausweicht, stehen hier.
 PRICES_USD_PER_MTOK = {
+    "claude-opus-5-6": (4.0, 20.0),
+    "claude-sonnet-5-6": (2.0, 10.0),
     "claude-opus-5-5": (4.0, 20.0),
     "claude-sonnet-5-5": (2.0, 10.0),
     "claude-haiku-5-5": (0.10, 0.50),
@@ -48,6 +58,7 @@ PRICES_USD_PER_MTOK = {
 # Haiku 5.5 kostet bei sehr langen Anfragen (ueber 100.000 Tokens) mehr.
 PRICES_LONG = {"claude-haiku-5-5": (100_000, 0.50, 2.50)}
 MODEL_SHORT = {
+    "claude-opus-5-6": "Opus 5.6", "claude-sonnet-5-6": "Sonnet 5.6",
     "claude-opus-5-5": "Opus 5.5", "claude-sonnet-5-5": "Sonnet 5.5", "claude-haiku-5-5": "Haiku 5.5",
     "claude-fable-5-1": "Fable 5.1", "claude-fable-5": "Fable 5", "claude-opus-5": "Opus 5",
     "claude-opus-4-8": "Opus 4.8", "claude-sonnet-5": "Sonnet 5",
@@ -183,7 +194,13 @@ def sdk_available():
 
 def _task_models(data):
     raw = data.get("task_models") if isinstance(data.get("task_models"), dict) else {}
-    return {g: m for g, m in raw.items() if g in TASK_GROUP_OF.values() and m in MODELS}
+    current = {g: _current_model(m) for g, m in raw.items()}
+    return {g: m for g, m in current.items() if g in TASK_GROUP_OF.values() and m in MODELS}
+
+
+def _default_model(data):
+    model = _current_model(data.get("model"))
+    return model if model in MODELS else DEFAULT_MODEL
 
 
 def model_for(data, task):
@@ -194,12 +211,12 @@ def model_for(data, task):
     group_default = GROUP_DEFAULT_MODEL.get(TASK_GROUP_OF.get(task or ""))
     if group_default in MODELS:
         return group_default
-    return data.get("model") if data.get("model") in MODELS else DEFAULT_MODEL
+    return _default_model(data)
 
 
 def settings():
     data = _read()
-    model = data.get("model") if data.get("model") in MODELS else DEFAULT_MODEL
+    model = _default_model(data)
     return {"configured": bool(data.get("key")), "model": model, "shared": bool(data.get("shared")),
             "task_models": _task_models(data), "plan_effort": plan_effort(data), "daily_limit": daily_limit(data)}
 
@@ -223,6 +240,7 @@ def save(key=None, model=None, shared=None, task_models=None, plan_effort=None, 
     with _lock:
         data = _read()
         if model is not None:
+            model = _current_model(model)
             if model not in MODELS:
                 raise ValueError("Unbekanntes Modell.")
             data["model"] = model
@@ -234,8 +252,8 @@ def save(key=None, model=None, shared=None, task_models=None, plan_effort=None, 
                     raise ValueError("Unbekannte Aufgabe.")
                 if m in (None, ""):
                     current.pop(gid, None)
-                elif m in MODELS:
-                    current[gid] = m
+                elif _current_model(m) in MODELS:
+                    current[gid] = _current_model(m)
                 else:
                     raise ValueError("Unbekanntes Modell.")
             data["task_models"] = current
@@ -251,7 +269,7 @@ def save(key=None, model=None, shared=None, task_models=None, plan_effort=None, 
             data["shared"] = bool(shared)
         if key is not None:
             key = clean_key(key)
-            verify_key(key, data.get("model") or DEFAULT_MODEL)
+            verify_key(key, _default_model(data))
             data["key"] = key
         if not data.get("key"):
             raise ValueError("Bitte zuerst einen Schlüssel eintragen.")

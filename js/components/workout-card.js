@@ -22,14 +22,15 @@ function renderTable(data) {
   } else {
     expandWrap.style.display = "none";
   }
-  tbody.innerHTML = visibleRows.map((w, i) => {
+  tbody.innerHTML = visibleRows.map((whole, i) => {
+    const w = workView(whole);
     const paceOrSpeed = w.pace_min_per_km ? w.pace_min_per_km + " /km"
       : w.pace_min_per_100m ? w.pace_min_per_100m + " /100m"
       : w.speed_kmh != null ? fmtNum(w.speed_kmh, 1) + " km/h" : "–";
     const cls = "row-enter" + (justAddedFiles.has(w.file) ? " row-added" : "");
     return `<tr data-file="${encodeURIComponent(w.file)}" class="${cls}" style="animation-delay:${Math.min(i, 14) * 22}ms">
       <td>${w._date ? fmtDateWeekday(w._date) : "–"}</td>
-      <td class="sport-cell"><span class="sport-dot" style="background:${sportColor(w.sport)}"></span>${w.sport}${rideEnvBadgeHtml(w)}</td>
+      <td class="sport-cell"><span class="sport-dot" style="background:${sportColor(w.sport)}"></span>${w.sport}${rideEnvBadgeHtml(w)}${w._work ? " · nur Übung" : ""}</td>
       <td class="num" data-col="duration">${w.duration_min != null ? fmtNum(w.duration_min, 0) + " min" : "–"}</td>
       <td class="num" data-col="distance">${w.distance_km != null ? fmtNum(w.distance_km, 2) + " km" : "–"}</td>
       <td class="num" data-col="hravg">${w.avg_hr ?? "–"}</td>
@@ -57,13 +58,14 @@ function renderCoachWorkoutsMini(data) {
   if (!tbody) return; // Coach-Tab-Markup evtl. noch nicht vorhanden
   const rows = [...data].sort((a, b) => (b._date || 0) - (a._date || 0)).slice(0, COACH_TABLE_PREVIEW_COUNT);
   coachRowsByFile = new Map(rows.map(w => [w.file, w]));
-  tbody.innerHTML = rows.map((w, i) => {
+  tbody.innerHTML = rows.map((whole, i) => {
+    const w = workView(whole);
     const paceOrSpeed = w.pace_min_per_km ? w.pace_min_per_km + " /km"
       : w.pace_min_per_100m ? w.pace_min_per_100m + " /100m"
       : w.speed_kmh != null ? fmtNum(w.speed_kmh, 1) + " km/h" : "–";
     return `<tr data-file="${encodeURIComponent(w.file)}" class="row-enter" style="animation-delay:${i * 22}ms">
       <td>${w._date ? fmtDateWeekday(w._date) : "–"}</td>
-      <td class="sport-cell"><span class="sport-dot" style="background:${sportColor(w.sport)}"></span>${w.sport}${rideEnvBadgeHtml(w)}</td>
+      <td class="sport-cell"><span class="sport-dot" style="background:${sportColor(w.sport)}"></span>${w.sport}${rideEnvBadgeHtml(w)}${w._work ? " · nur Übung" : ""}</td>
       <td class="num">${w.duration_min != null ? fmtNum(w.duration_min, 0) + " min" : "–"}</td>
       <td class="num">${paceOrSpeed}</td>
     </tr>`;
@@ -648,7 +650,7 @@ function buildWorkoutLapsHtml(w) {
   // Ausgewertete Runden hervorheben, alles andere grau
   const work = typeof workSegments === "function" ? workSegments(w) : null;
   const counted = l => work.segments.some(s => l.start_s >= s.start_s - 1 && l.start_s < s.end_s - 1);
-  const isRest = l => (work && work.source === "laps" && l.start_s != null ? !counted(l) : l.intensity === "rest" || l.intensity === "recovery");
+  const isRest = l => (work && work.source === "laps" && l.start_s != null ? !counted(l) : WORK_REST_LABELS.includes(l.intensity));
   const rows = laps.map(l => `<tr class="${isRest(l) ? "wd-lap-rest" : ""}">
       <td>${l.n}${WORKOUT_LAP_LABELS[l.intensity] ? ` <small>${WORKOUT_LAP_LABELS[l.intensity]}</small>` : ""}</td>
       <td>${fmtDurationClock(l.dur_s || 0)}</td>
