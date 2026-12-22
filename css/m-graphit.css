@@ -139,7 +139,7 @@ body.m-graphit.m-classic .m-backbar {
 .m-verdict.neutral { background: var(--m-surface-2); color: var(--m-muted); } .m-verdict.neutral i { background: var(--m-muted); }
 
 /* Sport-Symbole, Zeilen */
-.m-ic { width: 36px; height: 36px; border-radius: 11px; display: inline-flex; align-items: center; justify-content: center; flex: none; color: #fff; }
+.m-ic { background: var(--icon-color); width: 36px; height: 36px; border-radius: 11px; display: inline-flex; align-items: center; justify-content: center; flex: none; color: #fff; }
 .m-ic svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .m-ic.lg { width: 46px; height: 46px; border-radius: 14px; } .m-ic.lg svg { width: 24px; height: 24px; }
 .m-ic.sm { width: 32px; height: 32px; border-radius: 10px; } .m-ic.sm svg { width: 17px; height: 17px; }

@@ -88,16 +88,16 @@ function mdTargets(plan) {
 }
 
 function mdPhoto(sport) {
-  const motif = { Rad: "ride", Laufen: "run", Schwimmen: "swim", Kraft: "strength", Mobility: "mobility" }[sport];
-  return motif ? `md-photo md-${motif}${athleteProfile.gender === "w" ? "-w" : ""}` : "";
+  const motif = { Rad: "ride", Laufen: "run", Schwimmen: "swim", Kraft: "strength", Mobility: "mobility" }[String(sport).replace(/\s*\(.*\)$/, "")];
+  return motif ? `md-photo md-${motif}${athleteProfile.gender === "w" ? "-w" : ""}` : "md-photo md-rest";
 }
 
 function mdFeature(main, mob, upcoming) {
-  if (planInjuryToday()) return `<section class="md-feature md-rest"><div class="md-when">${mdIcon("rest")} Verletzung gemeldet</div>
+  if (planInjuryToday()) return `<section class="md-feature ${mdPhoto()}"><div class="md-when">${mdIcon("rest")} Verletzung gemeldet</div>
     <h2>Heute ist Ruhetag</h2><button type="button" data-m-act="md-recovery">Erholungs-Check öffnen ${mdIcon("arrow")}</button></section>`;
   const open = upcoming.find(p => p.date === todayStr() && p.sport !== "Mobility" && !mDoneNote(p)) || upcoming.find(p => !mDoneNote(p));
   const plan = open || main || mob;
-  if (!plan) return `<section class="md-feature ${mdPhoto("Rad")}">
+  if (!plan) return `<section class="md-feature ${mdPhoto()}">
     <h2>Heute ist nichts geplant</h2>
     <button type="button" data-m-page="coach">Plan ansehen ${mdIcon("arrow")}</button></section>`;
   const id = mEsc(plan.id);

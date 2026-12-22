@@ -18,11 +18,19 @@
 // Klasse weg, eine Fehlermeldung (showApiError) ebenfalls; als
 // Sicherheitsnetz spätestens nach 20 Sekunden.
 (function () {
-  if (/login\.html$/.test(location.pathname)) return;
   var root = document.documentElement;
   try {
     if (localStorage.getItem("triathlon_dashboard_design_v1") === "modern") root.classList.add("m-modern");
   } catch (e) { /* Ohne gespeicherte Wahl bleibt Graphit aktiv. */ }
+  if (/login\.html$/.test(location.pathname)) {
+    if (root.classList.contains("m-modern")) {
+      const scheme = window.matchMedia("(prefers-color-scheme: dark)");
+      const sync = () => root.classList.toggle("md-dark", root.dataset.theme ? root.dataset.theme === "dark" : scheme.matches);
+      sync();
+      scheme.addEventListener("change", sync);
+    }
+    return;
+  }
   root.classList.add("m-boot");
   setTimeout(function () { root.classList.remove("m-boot"); }, 20000);
 })();

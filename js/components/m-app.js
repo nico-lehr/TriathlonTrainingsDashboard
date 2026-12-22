@@ -31,7 +31,7 @@ const mCols3 = (a, b, c, cls = "") => `<div class="m-cols three ${cls}"><div cla
 
 const mEsc = s => escapeHtml(String(s == null ? "" : s));
 const mSport = s => M_SPORT[s] || M_SPORT[String(s).replace(/\s*\(.*\)$/, "")] || M_SPORT_OTHER;
-const mIcon = (sport, cls = "") => `<span class="m-ic ${cls}" style="background:${mSport(sport).color}"><svg viewBox="0 0 24 24" aria-hidden="true">${mSport(sport).icon}</svg></span>`;
+const mIcon = (sport, cls = "") => `<span class="m-ic ${cls}" style="--icon-color:${mSport(sport).color}"><svg viewBox="0 0 24 24" aria-hidden="true">${mSport(sport).icon}</svg></span>`;
 const mDur = min => (min >= 60 ? `${Math.floor(min / 60)}:${String(Math.round(min % 60)).padStart(2, "0")} h` : `${Math.round(min)} min`);
 const mNum = (v, d = 1) => (v == null || isNaN(v) ? "–" : Number(v).toLocaleString("de-DE", { minimumFractionDigits: d, maximumFractionDigits: d }));
 const mDay = d => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
