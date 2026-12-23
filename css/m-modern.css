@@ -140,7 +140,7 @@ html.m-modern.md-dark { background: #101317; color-scheme: dark; }
 .md-feature.md-photo {
   background: linear-gradient(90deg, #060e19e6, #070f1991 41%, #080f1903 78%), var(--photo) center / cover, #14223a;
 }
-.md-feature.md-photo.md-rest { background-position: 70% center; }
+.md-feature.md-photo.md-rest { background-position: 84% center; }
 .md-feature.md-rest button, .md-feature > button { border-radius: 30px; background: white; color: #142033; border: 0; padding: 12px 18px; display: flex; align-items: center; gap: 8px; cursor: pointer; }
 /* Mobil folgt der Bericht direkt aufs Bild. Am Desktop bleibt Erholung rechts daneben. */
 @media (min-width: 900px) {
@@ -653,9 +653,14 @@ html.m-modern.md-dark { background: #101317; color-scheme: dark; }
   .m-modern .sh-row:hover .sh-chev { color: var(--m-accent); }
 }
 @media (max-width: 700px) {
-  .md-feature.md-photo.md-rest { background-position: 64% center; }
+  .md-feature.md-photo.md-rest { background-position: 88% center; }
   .m-modern .m-top { flex-wrap: wrap; }
   .m-modern .sh-label { overflow-wrap: anywhere; }
   .m-modern .sh-val { max-width: 45%; }
   .m-modern .login-card { padding-inline: 20px; }
+}
+@media (max-width: 500px) {
+  .md-feature.md-photo.md-rest { justify-content: flex-start; padding-top: 14px; min-height: 268px; background-position: 90% center; }
+  .md-feature.md-rest h2 { margin: 5px 0 6px; }
+  .md-feature.md-rest button { padding: 9px 14px; font-size: 13px; }
 }
