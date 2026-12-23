@@ -248,11 +248,11 @@ class RouterTest(unittest.TestCase):
         self.assertEqual(fmt["json_schema"]["schema"], schema)
 
     def test_per_account_budget_and_truncated_answer(self):
-        self.put(shared=True,per_user=.005)
+        self.put(shared=True,per_user=.004)
         self.assertEqual(self.ask().status_code,200)
         self.assertEqual(self.ask(prompt="nochmal").status_code,429)
         self.assertEqual(self.ask(headers=self.freund).status_code,200)
-        self.put()
+        self.put(per_user=3)
         partial = {**REPLY, "choices":[{"finish_reason":"length","message":{"content":"unvollständig"}}]}
         with patch.object(router, "request_api", return_value=partial):
             self.assertEqual(self.ask(prompt="neu").status_code,502)
