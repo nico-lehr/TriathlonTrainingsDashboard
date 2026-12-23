@@ -4,6 +4,18 @@ Jede Version hat hier einen Abschnitt `## <Versionsnummer>` (genau wie in der
 Datei `VERSION`). Der Text darunter erscheint auf GitHub als Release-Text und
 im Dashboard unter „Was ist neu?“. Neueste Version oben.
 
+## 3.5.0
+
+**Trainingsanalyse, KI-Coach und ein neues Ruhetagsbild**
+
+- In den Trainingsdetails siehst du die einzelnen Belastungen, die Pausen und den Pulsabfall nach 30, 60 und 120 Sekunden, sofern Messwerte vorliegen. Bei eindeutig zugeordneten Planschritten kannst du Soll und Ist vergleichen.
+- Die Leistungswerte beziehen sich auf die erkannte Übungsphase. Der Coach erhält die Gesamtwerte separat. Aufwärmen, Erholung und Abwärmen zählen weiterhin zum Gesamtumfang.
+- Ähnliche Einheiten werden genauer verglichen. Bei ausreichend Daten siehst du Effizienz, Vorbelastung je Sport und persönliche Muster der letzten 180 Tage.
+- Unter „Deine Bewertung“ kannst du Wetter, Kohlenhydrate und Trinkmenge ergänzen. Für ältere KI-Berichte steht „Neu auswerten“ bereit.
+- Der FIT-Import berücksichtigt bis zu 500 Runden und sichert zusätzliche Pulswerte. Beim Garmin-Abgleich werden ältere Aufzeichnungen schrittweise neu eingelesen, soweit Originaldateien verfügbar sind.
+- Claude Opus und Sonnet wechseln von 5.5 auf 5.6. Haiku bleibt für den Chat voreingestellt. Für Opus 5.6 gilt laut Anthropic grundsätzlich eine 30-tägige Datenaufbewahrung, außer für berechtigte Organisationen mit Zero Data Retention.
+- Im optionalen neuen Design steht „Dein Morgenbericht“ direkt unter dem Tagesbild. Auf dem Ruhetagsbild sind Kaffee und Kuchen auch auf dem Handy vollständig zu sehen. Die bisherige Designwahl bleibt erhalten.
+
 ## 3.4.2
 
 **Morgenbericht steht wieder ganz oben**
