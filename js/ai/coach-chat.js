@@ -124,12 +124,13 @@ function chatPlanLines(days) {
 }
 
 // Der Überblick, den die KI bei jeder Nachricht automatisch bekommt.
-function buildCoachChatOverview() {
+function buildCoachChatOverview(short = false) {
   const out = [];
   const goal = typeof getPrimaryGoal === "function" ? getPrimaryGoal() : null;
   try { out.push(buildCompactContext(goal, { forChat: true })); } catch (e) { /* ohne Kennzahlen weiter */ }
   const others = (typeof goals !== "undefined" ? goals : []).filter(g => g !== goal && g.date && g.date >= todayStr());
   if (others.length) out.push(`Weitere Ziele: ${others.map(g => `${g.name} (${g.sport}, ${g.date}${g.priority ? ", Priorität " + g.priority : ""})`).join(" | ")}`);
+  if (short) return [...out, ...chatPlanLines(3)].join("\n");
   const recent = chatWorkoutsSince(14);
   out.push(`Absolvierte Einheiten der letzten 14 Tage:\n${recent.length ? recent.map(chatWorkoutLine).join("\n") : "- (keine)"}`);
   out.push(`Geplante Einheiten der nächsten 14 Tage:\n${chatPlanLines(14).join("\n")}`);
@@ -212,9 +213,11 @@ function buildCoachChatPrompt(chat) {
   const last = msgs[msgs.length - 1];
   // Anhänge des ganzen Gesprächs (neueste zuerst bis zur Grenze), damit die
   // KI auch später noch weiß, worüber geredet wird.
+  const short = typeof routerActive === "function" && routerActive() &&
+    /^(wie (lang|lange|weit)|was|wann|welche einheit).{0,55}(heute|morgen)\b/i.test(last.text) && !last.attachments?.length;
   const attach = [];
   let attachChars = 0;
-  [...msgs].reverse().forEach(m => (m.attachments || []).forEach(a => {
+  (short ? [] : [...msgs]).reverse().forEach(m => (m.attachments || []).forEach(a => {
     if (!a.text) { attach.unshift(`### ${a.label}\n(Inhalt nicht mehr gespeichert - bei Bedarf neu anhängen lassen)`); return; }
     if (attachChars + a.text.length > COACH_CHAT_ATTACH_TOTAL) return;
     attachChars += a.text.length;
@@ -226,7 +229,7 @@ function buildCoachChatPrompt(chat) {
   for (let i = msgs.length - 2; i >= 0; i--) {
     const m = msgs[i];
     const line = `${m.role === "user" ? "Athlet" : "Coach"}: ${m.text}${m.proposal ? `\n(Vorschlag zur Planänderung: ${m.proposal.note} – Status: ${{ open: "noch nicht übernommen", applied: "übernommen", undone: "übernommen und wieder rückgängig gemacht", failed: "konnte nicht übernommen werden" }[m.proposal.state] || "offen"})` : ""}`;
-    if (chars + line.length > COACH_CHAT_HISTORY_CHARS) { history.unshift("(ältere Nachrichten ausgelassen)"); break; }
+    if (chars + line.length > (short ? 3000 : COACH_CHAT_HISTORY_CHARS)) { history.unshift("(ältere Nachrichten ausgelassen)"); break; }
     chars += line.length;
     history.unshift(line);
   }
@@ -234,7 +237,7 @@ function buildCoachChatPrompt(chat) {
   return `Du bist der persönliche Triathlon-Coach im Trainings-Dashboard dieses Athleten und führst mit ihm ein Gespräch. Heute ist ${new Date(today + "T12:00:00").toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}.
 
 == Daten des Athleten (aktuell, automatisch) ==
-${buildCoachChatOverview()}
+${buildCoachChatOverview(short)}
 ${attach.length ? `\n== Vom Athleten angehängt ==\n${attach.join("\n\n")}\n` : ""}
 == Bisheriges Gespräch ==
 ${history.length ? history.join("\n\n") : "(neues Gespräch)"}
@@ -283,7 +286,7 @@ async function sendCoachChatMessage(chatId, text, attachments = []) {
   saveCoachChats();
   let reply;
   try {
-    const raw = await callAiText(buildCoachChatPrompt(chat), { task: "chat", json: true });
+    const raw = await callAiText(buildCoachChatPrompt(chat), { task: "chat", json: true, message: clean });
     const res = parseCoachChatResponse(raw);
     reply = { id: coachChatId("m"), role: "coach", text: res.answer || "…", at: new Date().toISOString(),
       ...(res.proposal ? { proposal: { note: res.proposal, state: "open" } } : {}) };

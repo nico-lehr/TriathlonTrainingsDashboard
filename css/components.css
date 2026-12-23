@@ -3040,3 +3040,26 @@ body.m-graphit .mi-cmp-worse .mi-cmp-dir, body.m-graphit .mi-t-warn { color: #ff
 .wd-factors { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(150px,100%),1fr)); gap: 12px; margin: 14px 0 4px; }
 .wd-factors label { display: grid; font-size: 12px; gap: 6px; min-width: 0; }
 .wd-factors .coach-input { width: 100%; min-width: 0; box-sizing: border-box; }
+
+/* KI-Coach – dieselben Bedienelemente in beiden Ansichten. */
+.or-panel, .or-dialog { color:var(--text-primary); font-size:14px; line-height:1.55; }
+.or-panel { margin:16px 0; padding:18px; border:1px solid var(--grid); border-radius:18px; }
+.or-panel .card-sub { margin:10px 0; line-height:1.5; }
+.or-head, .or-line { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.or-head { flex-wrap:wrap; }
+.or-head strong { font-size:18px; }
+.or-head a { color:var(--accent); font-weight:600; }
+.or-line { padding:10px 0; border-bottom:1px solid var(--border); }
+.or-line .switch { flex-shrink:0; }
+.or-key { display:grid; grid-template-columns:minmax(0,1fr); gap:6px; margin:14px 0; font-weight:600; }
+.or-panel .coach-input, .or-dialog .coach-input { box-sizing:border-box; width:100%; min-width:0; font-size:16px; }
+.or-line .coach-input { width:128px; }
+.or-panel .settings-disclosure { margin:14px 0; }
+.or-bill, .or-answer { white-space:pre-wrap; overflow-wrap:anywhere; padding:14px; border-radius:12px; background:var(--accent-wash); margin:12px 0; }
+.or-panel [data-result]:empty { display:none; }
+.or-dialog { width:min(820px,94vw); max-height:86dvh; box-sizing:border-box; background:var(--surface-1); border-radius:20px; border:1px solid var(--grid); padding:22px; }
+.or-dialog::backdrop { background:rgba(3,10,20,.58); }
+.or-actions { display:flex; flex-wrap:wrap; gap:8px; margin:18px 0; }
+.or-results { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr)); gap:12px; }
+.or-results>* { min-width:0; overflow-wrap:anywhere; }
+@media(max-width:500px){ .or-panel {padding:12px;} .or-dialog {padding:16px;} }

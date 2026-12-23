@@ -40,7 +40,7 @@ def create_app():
 
     # Register blueprints
     from .routes import api_bp
-    from . import dashboard_routes, ai_routes, equipment_routes, garmin_workouts, weather_routes, garmin_api_routes, update_routes, invite_routes, usage, garmin_official, garmin_push, garmin_events, morning, group, access_guard  # noqa: F401 - haengen weitere Endpunkte an api_bp
+    from . import dashboard_routes, ai_routes, router_routes, equipment_routes, garmin_workouts, weather_routes, garmin_api_routes, update_routes, invite_routes, usage, garmin_official, garmin_push, garmin_events, morning, group, access_guard  # noqa: F401 - haengen weitere Endpunkte an api_bp
     from .frontend import frontend_bp
     # "Nur ueber Tailscale" (Schalter des Betreibers): vor jeder Anfrage, auch vor der Webseite
     app.before_request(access_guard.guard)

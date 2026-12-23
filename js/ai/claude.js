@@ -23,7 +23,7 @@ async function ensureClaudeStatus() {
 }
 
 function claudeAvailable() {
-  return !!(claudeStatus && claudeStatus.available);
+  return !!(claudeStatus && (claudeStatus.available || claudeStatus.router?.available));
 }
 
 // Der frühere Browser-Schlüssel hat dort nichts mehr verloren.

@@ -25,7 +25,7 @@ const SH_PANELS = {
   profil: ["Profil", ""],
   training: ["Training & Planung", ""],
   garmin: ["Garmin", ""],
-  ki: ["KI-Coach", "Claude erstellt Pläne, Mobility und Auswertungen."],
+  ki: ["KI-Coach", "OpenRouter und Claude für Pläne, Chat und Auswertungen."],
   kalender: ["Kalender & Wetter", ""],
   equipment: ["Equipment", "Kilometer von Schuhen und Rad, automatisch gezählt."],
   mitteilungen: ["Mitteilungen", ""],
@@ -61,6 +61,7 @@ function shStatus(id) {
     }
     case "ki": {
       if (typeof claudeAvailable !== "function") return "";
+      if (typeof routerActive === "function" && routerActive()) return { text: "OpenRouter aktiv", ok: true };
       return claudeAvailable() ? { text: "Claude aktiv", ok: true } : "Aus";
     }
     case "kalender": return p.homeLocation ? p.homeLocation.name.replace(/ \(.*\)$/, "") : "";

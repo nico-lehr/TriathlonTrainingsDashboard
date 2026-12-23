@@ -192,7 +192,7 @@ bash deploy/raspberry-pi/oeffentlich.sh  # optional: feste https-Adresse von üb
 ```
 
 📖 Ausführliche Anleitungen Schritt für Schritt, für Einsteiger geschrieben:
-[Installation](docs/INSTALLATION.md) · [Raspberry Pi](docs/RASPBERRY_PI_ANLEITUNG.md) · [Betrieb & Freunde](docs/DEPLOYMENT.md) · [Garmin-Abgleich](docs/GARMIN_SYNC_GUIDE.md)
+[OpenRouter einrichten](docs/OPENROUTER.md) · [Installation](docs/INSTALLATION.md) · [Raspberry Pi](docs/RASPBERRY_PI_ANLEITUNG.md) · [Betrieb & Freunde](docs/DEPLOYMENT.md) · [Garmin-Abgleich](docs/GARMIN_SYNC_GUIDE.md)
 
 ---
 

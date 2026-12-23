@@ -63,6 +63,7 @@ function planBatchStatusText(goalId) {
   const job = planBatchLoad();
   if (!job || job.state !== "pending" || (goalId && job.goalId !== goalId) || !Array.isArray(job.windowDates)) return null;
   const first = new Date(job.windowDates[0] + "T12:00:00").toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "numeric" });
+  if (job.router) return `Dein Plan ab ${first} wird im Hintergrund vorbereitet.`;
   return `Dein Plan ab ${first} wird gerade vorbereitet – als günstiger Sammelauftrag, meist in unter einer Stunde fertig.`;
 }
 
@@ -76,8 +77,12 @@ async function planBatchSubmit(goal, prev) {
   const windowDates = computePlanningWindow(goal.id);
   const todayKey = todayStr();
   try {
-    const id = await submitClaudeBatch(buildTrainingPlanPrompt(goal, windowDates), { task: "planbatch", json: true });
-    planBatchSave({ state: "pending", id, goalId: goal.id, windowDates, submittedAt: new Date().toISOString() });
+    const router = typeof routerActive === "function" && routerActive();
+    const prompt = buildTrainingPlanPrompt(goal, windowDates);
+    const ticket = router ? await routerAsk(claudePromptText(prompt, true), {
+      task: "planbatch", first: windowDates[0], json: true }) : null;
+    const id = ticket ? ticket.id : await submitClaudeBatch(prompt, { task: "planbatch", json: true });
+    planBatchSave({ state: "pending", ...(router ? {router: true} : {}), id, goalId: goal.id, windowDates, submittedAt: new Date().toISOString() });
   } catch (e) {
     const fails = prev && prev.state === "failed" && prev.failDate === todayKey ? (prev.fails || 0) + 1 : 1;
     planBatchSave({ state: "failed", goalId: goal.id, fails, failDate: todayKey, error: String((e && e.message) || e) });
@@ -88,7 +93,7 @@ async function planBatchSubmit(goal, prev) {
 // Fertigen Auftrag abholen und einbauen. Gibt den neuen Stand zurück.
 async function planBatchCollect(goal, job) {
   let r;
-  try { r = await fetchClaudeBatch(job.id); } catch (e) { return job; } // Server/Internet gerade weg: später nochmal
+  try { r = job.router ? await routerJob(job.id) : await fetchClaudeBatch(job.id); } catch (e) { return job; } // Server/Internet gerade weg: später nochmal
   if (!r || r.status === "pending") return job;
   const todayKey = todayStr();
   if (r.status !== "done" || !r.text) {
@@ -103,7 +108,7 @@ async function planBatchCollect(goal, job) {
   const fresh = computePlanningWindow(goal.id);
   const dates = (job.windowDates || []).filter(d => d >= todayKey);
   if (!dates.length || (fresh[0] && fresh[0] > job.windowDates[0])) return null;
-  await generateTrainingPlan(goal.id, { windowDates: dates, firstRaw: r.text });
+  await generateTrainingPlan(goal.id, { windowDates: dates, firstRaw: r.text, ...(job.router ? {automatic:true} : {}) });
   return null;
 }
 
@@ -126,6 +131,7 @@ async function runAutoPlan({ force = false } = {}) {
     // nicht automatisch fragen (der Knopf im Coach-Bereich bleibt nutzbar).
     if (!athleteProfile || !Array.isArray(athleteProfile.trainingDays) || !athleteProfile.trainingDays.length) return;
     if (typeof ensureClaudeStatus === "function") await ensureClaudeStatus();
+    if (typeof userIsActive === "function" && !userIsActive()) return;
     let job = planBatchLoad();
     if (job && job.goalId !== goal.id) { job = null; planBatchSave(null); } // Hauptziel gewechselt
     const claude = typeof claudeAvailable === "function" && claudeAvailable();
@@ -135,11 +141,17 @@ async function runAutoPlan({ force = false } = {}) {
       return;
     }
     if (job && job.state === "pending") job = await planBatchCollect(goal, job);
+    if (typeof userIsActive === "function" && !userIsActive()) return;
     const daysLeft = planBatchDaysLeft(futurePlannedDatesForGoal(goal.id), todayKey);
-    const decision = planAutoDecision({ daysLeft, job, todayKey });
+    const router = typeof routerActive === "function" && routerActive();
+    // With six days left the Pi receives a snapshot for tomorrow at 02:00.
+    // With no compatible batch endpoint we wait until the plan becomes urgent.
+    const supportsBatch = router && claudeStatus.router.supports_batch;
+    const decision = planAutoDecision({ daysLeft: supportsBatch && daysLeft === 6 ? 5 : daysLeft, job, todayKey });
+    if (router && decision === "batch" && (!supportsBatch || computePlanningWindow(goal.id)[0] > goal.date)) return;
     if (decision === "now") {
       planBatchSave(null); // ein evtl. noch laufender Auftrag ist damit überholt
-      await generateTrainingPlan(goal.id);
+      await generateTrainingPlan(goal.id, router ? {automatic:true} : undefined);
     } else if (decision === "batch") {
       await planBatchSubmit(goal, job);
     }

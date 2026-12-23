@@ -4,6 +4,16 @@ Jede Version hat hier einen Abschnitt `## <Versionsnummer>` (genau wie in der
 Datei `VERSION`). Der Text darunter erscheint auf GitHub als Release-Text und
 im Dashboard unter „Was ist neu?“. Neueste Version oben.
 
+## 3.6.0
+
+**OpenRouter für den KI-Coach**
+
+- Unter „Einstellungen → KI-Coach → OpenRouter“ kann der Betreiber einen Schlüssel eintragen und mit „Prüfen & aktivieren“ verbinden. Die bisherige Claude-Anbindung bleibt erhalten. Ohne Aktivierung ändert sich die Anbieterwahl nicht.
+- Der Coach wählt Modell und Verarbeitung automatisch. Bei genügend Vorlauf bereitet der Raspberry Pi den Wochenplan per Sammelauftrag vor. Nach 48 Stunden ohne sichtbare Nutzung pausiert die Hintergrundarbeit für dieses Konto. Garmin-Synchronisierungen zählen nicht als Besuch.
+- „Coach-Berichte“ bietet Wochenrückblick, Monatsanalyse, Saisonplanung, Wettkampfstrategie und Details zu einzelnen Einheiten auf Wunsch. Der Betreiber kann zwei Modelle vergleichen, ohne den Kalender zu ändern.
+- Monatsbudgets, Kosten pro Anfrage, Freigaben, Modellpreise und Vergleichswerte sind unter „Automatik & Grenzen“ und in der KI-Statistik verfügbar.
+- Sofortanfragen an OpenRouter verlangen Anbieter ohne Inhaltsspeicherung. Bei Sammelaufträgen können Inhalte bis zu 30 Tage gespeichert werden. Nach dem Abruf fordert das Dashboard die Löschung an. Die Hintergrundverarbeitung lässt sich abschalten.
+
 ## 3.5.0
 
 **Trainingsanalyse, KI-Coach und ein neues Ruhetagsbild**

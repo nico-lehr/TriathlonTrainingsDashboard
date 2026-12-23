@@ -606,6 +606,7 @@ function mRenderCoach() {
     </section>`;
 
   return mHeaderHtml("Dein Coach", "Coach", typeof claudeAvailable === "function" && claudeAvailable() ? `<span class="m-pill"><i></i>KI-Coach</span>` : "")
+    + (typeof routerReportButton === "function" ? routerReportButton() : "")
     + mCols3(`<section class="m-card"><div class="m-head"><h2>Wie fühlst du dich?</h2><span class="m-head-note">heute</span></div>
         <div class="m-check"><span>Muskelkater</span>${mSeg("soreness", sore, so)}</div>
         <div class="m-check"><span>Energie</span>${mSeg("energy", energy, en)}</div>

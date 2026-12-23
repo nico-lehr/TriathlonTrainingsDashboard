@@ -93,7 +93,9 @@ def _status(admin):
     """Stand fuer die Einstellungen, dazu die eigene Tagesgrenze:
     quota = {limit (0 = ohne), used (heute), exempt (Betreiber)}."""
     from .usage import claude_calls_today
+    from . import openrouter
     st = claude_api.status(admin)
+    st["router"] = openrouter.public(admin)
     st["quota"] = {"limit": 0 if admin else st["daily_limit"],
                    "used": claude_calls_today(get_current_athlete_id()), "exempt": bool(admin)}
     if not admin:
@@ -167,6 +169,9 @@ def _claude_request():
         return None, None, None, response_error("Die Anfrage ist zu lang.", "VALIDATION_ERROR", 400)
     task = data.get("task") if data.get("task") in TASK_NAMES else ""
     schema = data.get("schema") if isinstance(data.get("schema"), dict) else None
+    from . import openrouter
+    if openrouter.allowed(openrouter.config(), _is_admin()):
+        return None, None, None, response_error("OpenRouter ist aktiv. Bitte Dashboard neu laden.", "provider_changed", 409)
     err = _claude_unavailable()
     if err:
         return None, None, None, err

@@ -318,7 +318,7 @@ function buildTrainingPlanPrompt(goal, windowDates, violations = []) {
 // Optionen: replace (Plan ab heute neu), windowDates (festes Zeitfenster statt
 // computePlanningWindow), firstRaw (fertige KI-Antwort aus dem Sammelauftrag -
 // dann wird für den ersten Versuch nicht noch einmal gefragt).
-async function generateTrainingPlan(goalId, { replace = false, windowDates: fixedWindow = null, firstRaw = null } = {}) {
+async function generateTrainingPlan(goalId, { replace = false, windowDates: fixedWindow = null, firstRaw = null, automatic = false } = {}) {
   const goal = goals.find(g => g.id === goalId);
   if (!goal) return;
   const before = plannedWorkouts;
@@ -350,7 +350,7 @@ async function generateTrainingPlan(goalId, { replace = false, windowDates: fixe
         // Erster Versuch aus dem Sammelauftrag: Antwort liegt schon vor. Ein
         // zweiter Versuch (selten - die harten Regeln repariert das Dashboard
         // selbst) fragt sofort, damit der Plan nicht noch länger wartet.
-        const raw = pendingRaw != null ? pendingRaw : await callAiText(buildTrainingPlanPrompt(goal, windowDates, violations), { task: "plan", json: true });
+        const raw = pendingRaw != null ? pendingRaw : await callAiText(buildTrainingPlanPrompt(goal, windowDates, violations), { task: "plan", json: true, automatic });
         pendingRaw = null;
         const entries = parsePlanResponse(raw, windowDates, report);
         report.aiCount = entries.length;
@@ -490,7 +490,7 @@ async function replanFromCoachNote(note, startDate = null) {
       const ahead = startDate && startDate > todayStr() ? buildPlanAheadPrompt(windowDates) : "";
       const prompt = buildPlanPrompt(goal, windowDates) + ahead + buildPlanRulesPrompt(goal)
         + buildCoachNotePrompt(text, oldPlan, windowDates, startDate) + buildPlanRetryPrompt(violations);
-      const raw = await callAiText(prompt, { task: "replan", json: true });
+      const raw = await callAiText(prompt, { task: "replan", json: true, message: text });
       let data = null;
       try { const m = raw.match(/\{[\s\S]*\}/); data = JSON.parse(m ? m[0] : raw); } catch (e) { /* parsePlanResponse meldet den Fehler */ }
       if (data && typeof data.antwort === "string") reply = data.antwort.trim().slice(0, 400);

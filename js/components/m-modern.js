@@ -389,7 +389,7 @@ function mdCoach() {
     <div class="md-links"><button type="button" class="m-btn primary" data-m-page="kalender">Plan öffnen</button>
     <button type="button" class="m-btn soft" data-m-act="md-recovery">Erholung ansehen</button></div>${mPlanCheckStatus()}`,
     '<button type="button" class="m-link" data-m-act="md-detail">Coach &amp; Chat ↗</button>');
-  return mdIntro("Coach") + `<div class="md-pair">${card}${mdRace()}</div>` + mPlanCheckCard()
+  return mdIntro("Coach") + (typeof routerReportButton === "function" ? routerReportButton() : "") + `<div class="md-pair">${card}${mdRace()}</div>` + mPlanCheckCard()
     + mdSection("Deine nächsten Einheiten", mdList(next), '<button type="button" class="m-link" data-m-classic="coach" data-m-scroll="trainingplan">Plan bearbeiten</button>');
 }
 

@@ -89,7 +89,9 @@ def record_ai_call(athlete_id, task, tokens, ok=True, error_code=None):
     if model:
         items += [("ai_model", model, 1), ("ai_model_in", model, t_in), ("ai_model_out", model, t_out)]
         # Sammelauftrag (tokens["batch"]): halber Preis
-        cost = claude_api.cost_micro_usd(model, t_in, t_out, batch=bool(tokens.get("batch")))
+        cost = tokens.get("cost_micro")
+        if cost is None:
+            cost = claude_api.cost_micro_usd(model, t_in, t_out, batch=bool(tokens.get("batch")))
         if cost:
             items += [("ai_cost", model, cost), ("ai_cost_task", (task or "chat")[:40], cost)]
     record_many(athlete_id, items)
@@ -187,7 +189,7 @@ def _model_rows(by):
             "tokens_in": by.get("ai_model_in", {}).get(m, 0),
             "tokens_out": by.get("ai_model_out", {}).get(m, 0),
             "cost_usd": round(by.get("ai_cost", {}).get(m, 0) / 1e6, 6),
-            "price_known": m in claude_api.PRICES_USD_PER_MTOK,
+            "price_known": m.startswith("OR:") or m in claude_api.PRICES_USD_PER_MTOK,
         })
     return sorted(out, key=lambda r: (-r["cost_usd"], -r["requests"], r["model"]))
 

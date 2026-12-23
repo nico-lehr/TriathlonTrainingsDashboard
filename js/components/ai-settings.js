@@ -46,7 +46,11 @@ function initAiSettings() {
       adminBox.hidden = true;
       return;
     }
-    if (st.available) {
+    if (typeof routerRender === "function") routerRender(st);
+    if (st.router?.available) {
+      text.textContent = "OpenRouter aktiv · Modellwahl automatisch";
+      dot.classList.add("on");
+    } else if (st.available) {
       const perTask = Object.keys(st.task_models || {}).length;
       const q = st.quota || {};
       const left = q.limit ? ` · heute noch ${Math.max(0, q.limit - (q.used || 0))} von ${q.limit} Anfragen` : "";
@@ -177,5 +181,9 @@ function initAiSettings() {
     }
   });
 
-  refreshClaudeStatus().then(render);
+  document.addEventListener("router-settings", () => render(claudeStatus));
+  refreshClaudeStatus().then(st => {
+    render(st);
+    if (typeof routerVisit === "function") routerVisit();
+  });
 }

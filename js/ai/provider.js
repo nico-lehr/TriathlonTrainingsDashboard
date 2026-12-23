@@ -7,8 +7,13 @@
 // "perfSummary", "mobility", "dailycheck", "morning", "alternative", "replan", "chat" - der Server wählt daran Antwortlänge und
 // Gründlichkeit (backend/claude_api.py).
 
-async function callAiText(prompt, { task = "recommendation", json = false, schema = null } = {}) {
+async function callAiText(prompt, { task = "recommendation", json = false, schema = null, message = "", automatic = false } = {}) {
   await ensureClaudeStatus();
+  if (typeof routerActive === "function" && routerActive()) {
+    const result = await routerAsk(claudePromptText(prompt, json, schema), { task, schema, json, message, automatic });
+    if (!result.text) throw Error("Keine vollständige Antwort erhalten.");
+    return result.text;
+  }
   if (claudeAvailable()) return callClaudeApi(prompt, { json, task, schema });
   return callOllamaApi(prompt, { json });
 }

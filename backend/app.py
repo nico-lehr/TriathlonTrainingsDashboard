@@ -72,7 +72,8 @@ if __name__ == "__main__":
     host = os.getenv("DASHBOARD_HOST", "0.0.0.0")
     port = int(os.getenv("DASHBOARD_PORT", "5000"))
 
-    from backend import updater
+    from backend import updater, router_jobs
+    router_jobs.launch()
     if os.getenv("UPDATE_CHECK", "1") != "0":
         updater.start_background_check()  # einmal am Tag bei GitHub nach einer neuen Version fragen
     if os.getenv("MORNING_PUSH", "1") != "0":

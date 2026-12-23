@@ -468,6 +468,7 @@
 
       <div class="card full" data-card-id="trainingplan">
         <span class="card-drag-handle" title="Karte verschieben">⠿</span>
+        <button type="button" class="chip" hidden id="router-reports-link" data-router-reports>Coach-Berichte</button>
         <h2>Trainingsplan
           <span class="info-wrap"><button type="button" class="info-btn" aria-label="Erklärung anzeigen">i</button><div class="info-popover">Plant rollierend jeweils die nächsten Tage für dein Hauptevent (★ bei „Deine Ziele"). Läuft der Vorrat aus, wird automatisch nachgeplant — du kannst hier auch jederzeit manuell nachplanen. Geplante Einheiten stehen zusätzlich im Kalender und lassen sich dort per Drag & Drop verschieben. Die Zeitleiste darunter zeigt die Trainingsphasen bis zu deinem Event und wo du gerade stehst.</div></span>
           <span class="info-wrap"><button type="button" class="info-btn" aria-label="Erweiterte Einstellungen" title="Erweiterte Einstellungen">⚙</button><div class="info-popover trainingplan-settings-popover" id="trainingplan-settings-popover">
@@ -940,11 +941,15 @@
 
       <div class="card full" id="ai-settings-card" data-sp="ki">
         <h2>KI-Coach</h2>
-        <p class="card-sub">Claude erstellt Trainingspläne, Mobility-Einheiten und Auswertungen – abgestimmt auf dein Trainingsprofil.</p>
+        <p class="card-sub">Dein Coach plant und bewertet dein Training anhand deines Profils.</p>
         <div class="ai-status-row">
           <span class="ai-status-dot" id="claude-status-dot" aria-hidden="true"></span>
           <span class="ai-status-text" id="claude-status-text">Prüfe …</span>
         </div>
+        <div id="router-admin" hidden></div>
+        <details class="settings-disclosure" id="direct-claude" hidden>
+        <summary>Claude direkt (Anthropic)</summary>
+        <p class="card-sub">Bleibt separat gespeichert. Bei aktivem OpenRouter hat dieser für freigegebene Konten Vorrang.</p>
         <div id="claude-admin" hidden>
           <div class="settings-list">
             <div class="settings-list-row" id="claude-key-row">
@@ -981,9 +986,10 @@
           </div>
           <p class="coach-test-status" id="claude-test-status" role="status"></p>
         </div>
+        </details>
         <details class="settings-disclosure">
-          <summary>Ohne Claude: lokale KI (Ollama)</summary>
-          <p class="card-sub">Nur nötig, wenn Claude nicht eingerichtet ist.</p>
+          <summary>Lokale KI (Ollama)</summary>
+          <p class="card-sub">Nur nötig, wenn keine Cloud-KI verfügbar ist.</p>
           <div class="coach-settings-row" hidden>
             <label for="coach-ollama-url">Adresse</label>
             <input type="text" id="coach-ollama-url" class="coach-input" placeholder="http://localhost:11434">
@@ -1404,6 +1410,9 @@
 <script src="js/ai/prompts.js"></script>
 <script src="js/ai/ollama.js"></script>
 <script src="js/ai/claude.js"></script>
+<script src="js/ai/openrouter.js"></script>
+<script src="js/components/router-settings.js"></script>
+<script src="js/components/router-reports.js"></script>
 <script src="js/ai/provider.js"></script>
 <script src="js/ai/plan-batch.js"></script>
 <script src="js/ai/coach-chat.js"></script>

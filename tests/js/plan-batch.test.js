@@ -174,3 +174,36 @@ test("runAutoPlan: keiner da (Tab verdeckt oder 2 h nicht benutzt) - keine KI-An
   assert.strictEqual(s.calls.generate.length, 1, "sobald jemand da ist, wird nachgeholt");
   run("delete globalThis.userIsActive");
 });
+
+test("OpenRouter plant bei sechs Tagen nur für aktive Konten vor, ohne Preisdialog", async () => {
+  const s = setup({ plannedDays: 6 });
+  const requests = [];
+  app.routerActive = () => true;
+  app.claudeStatus = {router:{supports_batch:true}};
+  app.claudePromptText = x => x;
+  app.routerAsk = async (prompt, options) => { requests.push(options); return {id:"or-1"}; };
+  app.userIsActive = () => false;
+  await app.runAutoPlan({force:true});
+  assert.equal(requests.length,0);
+  app.userIsActive = () => true;
+  await app.runAutoPlan({force:true});
+  assert.equal(requests.length,1);
+  assert.equal(requests[0].first,plus(6));
+  assert.equal(s.job().router,true);
+  assert.equal(s.calls.submit,0);
+  app.routerJob = async () => ({status:"done",text:'{"workouts":[]}'});
+  await app.runAutoPlan({force:true});
+  assert.equal(s.calls.generate.length,1);
+  assert.equal(s.calls.generate[0].automatic,true);
+  assert.equal(s.calls.fetch,0);
+  app.claudeStatus.router.supports_batch = false;
+  const enough = setup({plannedDays:4});
+  await app.runAutoPlan({force:true});
+  assert.equal(requests.length,1);
+  assert.equal(enough.calls.generate.length,0);
+  const urgent = setup({plannedDays:0});
+  await app.runAutoPlan({force:true});
+  assert.equal(urgent.calls.generate[0].automatic,true);
+  delete app.routerActive;
+  delete app.userIsActive;
+});

@@ -91,7 +91,7 @@ function mUsd(v) {
 }
 
 const M_AI_TASK_NAMES = {
-  plan: "Trainingsplan", replan: "Plan nach Coach-Nachricht", alternative: "Alternative zu einer Einheit", planbatch: "Trainingsplan (Sammelauftrag)", dailycheck: "Täglicher Plan-Check", analysis: "Auswertung einer Einheit",
+  week: "Wochenrückblick", month: "Monatsanalyse", season: "Saisonplanung", strategy: "Wettkampfstrategie", deep: "Detailanalyse", plan: "Trainingsplan", replan: "Plan nach Coach-Nachricht", alternative: "Alternative zu einer Einheit", planbatch: "Trainingsplan (Sammelauftrag)", dailycheck: "Täglicher Plan-Check", analysis: "Auswertung einer Einheit",
   lessons: "Lessons Learned", focus: "Belastung einordnen", perfSummary: "Leistungszustand",
   recommendation: "Coach-Empfehlung", morning: "Morgenbericht", mobility: "Mobility", chat: "Sonstiges",
 };
@@ -121,7 +121,7 @@ function mAdminAiCostCard(d) {
   const taskHtml = tasks.length ? `<div class="m-adm-sub">Kosten je Aufgabe</div><div class="m-adm-rank">${tasks.map(([k, v]) => `<div class="m-adm-rank-row"><span>${mEsc(M_AI_TASK_NAMES[k] || k)}${taskMeta(k)}</span><b>${mUsd(v)}</b>
       <div class="m-adm-rank-bar"><i style="width:${Math.max(3, Math.round(v / top * 100))}%;background:var(--m-r2)"></i></div></div>`).join("")}</div>` : "";
   return `<section class="m-card"><div class="m-head"><h2>KI-Kosten</h2><span class="m-adm-hint">${d.days} Tage</span></div>
-    <div class="m-adm-cost"><b>${mUsd(total)}</b><span>geschätzt nach Listenpreis, in US-Dollar</span></div>
+    <div class="m-adm-cost"><b>${mUsd(total)}</b><span>US-Dollar · API-Kosten, ersatzweise Listenpreis</span></div>
     ${rows || old ? `<div class="m-list">${rows}${old}</div>` : `<p class="m-muted-note">Noch keine KI-Anfragen im Zeitraum.</p>`}
     ${taskHtml}</section>`;
 }
