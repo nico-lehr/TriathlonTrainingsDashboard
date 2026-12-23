@@ -37,3 +37,14 @@ test("Für beide Profile sind alle Motive einschließlich Ersatzbild lokal vorha
     }
   }
 });
+
+test("Der Morgenbericht steht auf „Heute“ direkt unter dem Tagesbild und vor der Woche", () => {
+  const app = dashboard(false);
+  for (const name of ["mdIntro", "mdFeature", "mdRecovery", "mdWeek", "mdTrend", "mdRace", "mdList", "mdCompleted"]) {
+    app[name] = () => name === "mdCompleted" ? [] : `[${name}]`;
+  }
+  const html = app.mModernHome({ now: new Date(2026, 11, 23, 7), notices: "[notices]", morning: "[morning]", checks: "[checks]", history: "[history]" });
+  const order = ["[mdIntro]", "[notices]", "[mdFeature]", "[morning]", "[mdRecovery]", "[checks]", "[mdWeek]", "[mdList]", "[history]"].map(part => html.indexOf(part));
+  assert.ok(order.every(i => i >= 0));
+  assert.deepEqual(order, [...order].sort((a, b) => a - b));
+});
