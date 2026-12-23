@@ -206,7 +206,10 @@ function morningCardHtml(esc) {
   const text = st.day === key && st.text ? st.text : null;
   const say = planInjuryToday() ? esc(PLAN_INJURY_MESSAGE) : text ? esc(text) : morningAiRunning ? `<span class="m-mr-wait">Dein Coach schreibt …</span>` : esc(morningRuleText(plan));
   setTimeout(markMorningSeen, 0);
-  return `<section class="m-card m-morning" id="m-morning"><div class="m-head"><h2>Guten Morgen</h2><small class="m-mr-date">${esc(new Date().toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" }))}</small></div>
+  // Im neuen Design stehen Begrüßung und Datum schon direkt darüber.
+  const modern = typeof mModernEnabled === "function" && mModernEnabled();
+  const date = modern ? "" : `<small class="m-mr-date">${esc(new Date().toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" }))}</small>`;
+  return `<section class="m-card m-morning" id="m-morning"><div class="m-head"><h2>${modern ? "Dein Morgenbericht" : "Guten Morgen"}</h2>${date}</div>
       <div class="m-mr-tiles">${tiles}</div>
       <p class="m-say">${say}</p>
       <div class="m-actions"><button type="button" class="m-btn primary" data-m-act="mr-ok">Danke</button></div></section>`;

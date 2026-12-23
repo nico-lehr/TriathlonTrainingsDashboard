@@ -4,6 +4,13 @@ Jede Version hat hier einen Abschnitt `## <Versionsnummer>` (genau wie in der
 Datei `VERSION`). Der Text darunter erscheint auf GitHub als Release-Text und
 im Dashboard unter „Was ist neu?“. Neueste Version oben.
 
+## 3.4.2
+
+**Morgenbericht steht wieder ganz oben**
+
+- Im neuen Design stand der Morgenbericht auf „Heute“ erst unter den letzten Einheiten. Jetzt siehst du ihn direkt unter der Begrüßung, noch vor dem heutigen Training. Nach „Danke“ verschwindet er wie bisher bis zum nächsten Morgen.
+- Die Karte heißt dort jetzt „Dein Morgenbericht“, weil „Guten Morgen“ und das Datum schon darüber stehen.
+
 ## 3.4.1
 
 **Neues Design für Unterseiten und Menüs**
