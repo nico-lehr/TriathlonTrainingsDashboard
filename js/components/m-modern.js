@@ -195,12 +195,12 @@ function mModernHome({ now, rec, verdict, sleep, deep, main, mob, upcoming, noti
   const greeting = hour < 12 ? "Guten Morgen" : hour < 18 ? "Hallo" : "Guten Abend";
   return `${mdIntro(greeting + (name ? ", " + name : ""))}
   ${notices}
+  ${morning}
   <div class="md-pair">${mdFeature(main, mob, upcoming)}${mdRecovery(rec, verdict, sleep, deep)}</div>
   ${checks}
   ${mdWeek(now)}
   <div class="md-pair">${mdTrend(6, false)}${mdRace()}</div>
   ${mdSection("Letzte Einheiten", mdList(mdCompleted().slice(0, 3).map(w => ({ w }))), '<button type="button" class="m-link" data-m-classic="overview" data-m-scroll="workouts">Alle ansehen ↗</button>')}
-  ${morning}
   <div class="md-history">${history}</div>`;
 }
 
