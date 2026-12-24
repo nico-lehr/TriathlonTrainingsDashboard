@@ -16,6 +16,10 @@ REPLY = {"choices": [{"message": {"content": "Antwort"}, "finish_reason": "stop"
          "usage": {"prompt_tokens": 4000, "completion_tokens": 1200, "cost": 0.003}, "provider": "Anthropic"}
 
 
+MODELS = {router.HAIKU: .1, router.SONNET: 2, router.OPUS: 4, router.GEMINI: .825,
+          router.TERRA: 1, router.MISTRAL: .084}
+
+
 def iso(days):
     return (date.today() + timedelta(days=days)).isoformat()
 
@@ -45,12 +49,15 @@ class RouterTest(unittest.TestCase):
     def api(self, path, key="", payload=None, method=None):
         self.calls.append((path, payload, method))
         if path == "endpoints/zdr":
-            return {"data": [{"model_id": m} for m in (router.OPUS, router.HAIKU, router.SONNET)]}
+            rows = [{"model_id": m, "tag": m.split("/")[0]} for m in MODELS if m != router.MISTRAL]
+            rows.append({"model_id": router.MISTRAL, "tag": "mistral/zdr",
+                         "pricing": {"prompt": "0.000000105", "completion": "0.0000003"}})
+            return {"data": rows}
         if path == "models":
             return {"data": [{"id": name + suffix, "pricing": {"prompt": p*mult/1e6, "completion": p*5*mult/1e6},
                               "supported_parameters": ["structured_outputs", "reasoning"]}
-                             for name, p in ((router.HAIKU, .1), (router.SONNET, 2), (router.OPUS, 4))
-                             for suffix, mult in (("", 1), (":batch", .5))]}
+                             for name, p in MODELS.items()
+                             for suffix, mult in (("", 1), (":batch", .5)) if not suffix or name != router.MISTRAL]}
         self.assertEqual(key, SECRET)
         if path == "key":
             return {"data": {"limit_remaining": 2}}
@@ -125,6 +132,51 @@ class RouterTest(unittest.TestCase):
         self.assertEqual(self.ask("replan",message="Verschiebe die Einheit").json["data"]["model"], router.HAIKU)
         self.assertAlmostEqual(jobs.stats()["spent"], 0.012)
 
+    def test_balanced_models_and_zdr_prices(self):
+        self.put()
+        self.visit()
+        defaults = self.client.get(BASE, headers=self.admin).json["data"]["defaults"]
+        expected = {
+            router.MISTRAL: ("chat", "morning", "dailycheck", "alternative", "lessons", "focus", "mobility"),
+            router.GEMINI: ("analysis", "deep", "perfSummary", "week"),
+            router.TERRA: ("planbatch", "replan", "complex", "recommendation", "return", "month"),
+            router.OPUS: ("plan", "season", "strategy"),
+        }
+        self.assertEqual(defaults, {task: model for model, tasks in expected.items() for task in tasks})
+        self.assertEqual(self.ask().json["data"]["model"], router.MISTRAL)
+        self.assertEqual(self.calls[-1][1]["provider"]["max_price"], {"prompt": .105, "completion": .3})
+        self.assertEqual(self.ask("analysis").json["data"]["model"], router.GEMINI)
+        self.assertEqual(self.ask(message="Wie war mein Wiedereinstieg nach Verletzung?").json["data"]["model"],
+                         router.TERRA)
+        self.assertEqual(self.ask("week").json["data"]["status"], "pending")
+        jobs.tick()
+        self.assertEqual(self.calls[-1][1]["model"], router.GEMINI)
+        self.plan()
+        jobs.tick()
+        self.assertEqual(self.calls[-1][1]["model"], router.TERRA)
+
+    def test_manual_choice_and_restricted_endpoints(self):
+        self.put(overrides={"chat": router.HAIKU})
+        self.assertEqual(self.ask().json["data"]["model"], router.HAIKU)
+        self.put(overrides={}, batch=False, providers=["anthropic"])
+        self.assertEqual(self.ask("analysis").json["data"]["model"], router.SONNET)
+        self.assertEqual(self.calls[-1][1]["provider"]["only"], ["anthropic"])
+        self.assertEqual(self.ask("chat", compare=router.GEMINI).status_code, 409)
+        self.assertEqual(self.ask("chat", message="Periodisierung").json["data"]["status"], "done")
+
+    def test_missing_models_and_budget_use_allowed_alternative(self):
+        self.put(per_call=.07)
+        self.assertEqual(self.ask("plan").json["data"]["model"], router.GEMINI)
+        models = router.catalog()
+        del models[router.MISTRAL], models[router.TERRA]
+        with patch.object(router, "catalog", return_value=models):
+            self.put()
+            self.assertEqual(self.ask().json["data"]["model"], router.HAIKU)
+            self.assertEqual(self.ask("replan").json["data"]["model"], router.GEMINI)
+            response = self.client.put(BASE, headers=self.admin, json={"fallback": False})
+            self.assertEqual(response.status_code, 400)
+            self.assertTrue(router.config()["fallback"])
+
     def test_budget_and_overrides(self):
         self.put(per_call=.02, fallback=False, overrides={"dailycheck": router.SONNET})
         self.visit()
@@ -139,7 +191,7 @@ class RouterTest(unittest.TestCase):
         self.put()
         with patch.object(router, "request_api", side_effect=[router.Problem("Überlastet",502,429), REPLY]) as call:
             result = self.ask("plan").json["data"]
-            self.assertEqual(result["model"], router.SONNET)
+            self.assertEqual(result["model"], router.TERRA)
             self.assertEqual(call.call_count, 2)
         with patch.object(router, "request_api", side_effect=router.Problem("Timeout",502)) as call:
             self.assertEqual(self.ask("plan", prompt="zweiter").status_code, 502)
@@ -196,13 +248,13 @@ class RouterTest(unittest.TestCase):
         self.visit()
         self.assertEqual(self.ask("planbatch",first=iso(3)).status_code,409)
 
-    def test_missing_zdr_uses_sonnet_but_keeps_opus_for_batch(self):
+    def test_missing_zdr_uses_terra_but_keeps_opus_for_batch(self):
         self.put()
         models = router.catalog()
         models[router.OPUS]["zdr"] = False
         with patch.object(router, "catalog", return_value=models):
-            self.assertEqual(self.ask("plan").json["data"]["model"], router.SONNET)
-            self.assertEqual(self.ask("month").json["data"]["model"], router.OPUS)
+            self.assertEqual(self.ask("plan").json["data"]["model"], router.TERRA)
+            self.assertEqual(self.ask("season").json["data"]["model"], router.OPUS)
             self.assertEqual(self.ask("plan", compare=router.OPUS).status_code, 409)
 
     def test_old_tab_cannot_bypass_router_budget(self):

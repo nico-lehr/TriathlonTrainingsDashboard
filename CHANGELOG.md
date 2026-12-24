@@ -4,6 +4,14 @@ Jede Version hat hier einen Abschnitt `## <Versionsnummer>` (genau wie in der
 Datei `VERSION`). Der Text darunter erscheint auf GitHub als Release-Text und
 im Dashboard unter „Was ist neu?“. Neueste Version oben.
 
+## 3.6.1
+
+**Automatische Modellwahl über OpenRouter**
+
+- Im Profil „Ausgewogen“ nutzt der Coach Mistral 5 Flash für Routineaufgaben, Gemini 3.8 Flash für Analysen und GPT‑6.1 Terra für Wochenplanung und komplexe Fragen. Ein OpenRouter-Schlüssel genügt.
+- Komplette Pläne, Saisonplanung und Wettkampfstrategie bevorzugen Opus 5.6. Fehlt für Sofortanfragen ein Opus-Anbieter ohne Inhaltsspeicherung, wählt die Automatik bei erlaubtem Modellwechsel zuerst GPT‑6.1 Terra.
+- Unter „Automatik & Grenzen → Modelle je Aufgabe“ berücksichtigt die Anzeige verfügbare Anbieter und deren Preise für Anfragen ohne Inhaltsspeicherung. Eigene Modellzuordnungen haben Vorrang.
+
 ## 3.6.0
 
 **OpenRouter für den KI-Coach**

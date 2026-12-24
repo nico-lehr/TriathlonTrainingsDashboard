@@ -113,7 +113,7 @@ function routerShowReports() {
           for (const sel of ["[data-a]", "[data-b]"]) $(sel).add(new Option(id,id));
         }
         $("[data-a]").value = "anthropic/claude-sonnet-5.6";
-        $("[data-b]").value = "mistralai/mistral-large-4-0";
+        $("[data-b]").value = "openai/gpt-6.1-terra";
         $("[data-compare]").disabled = false;
       } catch (e) { $("[data-results]").textContent = e.message; }
     };

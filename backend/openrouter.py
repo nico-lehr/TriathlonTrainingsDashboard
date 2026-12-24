@@ -16,6 +16,9 @@ from . import claude_api
 HAIKU = "anthropic/claude-haiku-5.5"
 SONNET = "anthropic/claude-sonnet-5.6"
 OPUS = "anthropic/claude-opus-5.6"
+MISTRAL = "mistralai/mistral-5-flash"
+GEMINI = "google/gemini-3.8-flash"
+TERRA = "openai/gpt-6.1-terra"
 TASKS = {
     "plan": "Plan erstellen", "planbatch": "Wochenplan im Voraus", "replan": "Umplanung",
     "dailycheck": "Plan-Check", "alternative": "Einheit tauschen", "analysis": "Trainingsanalyse",
@@ -100,17 +103,57 @@ def allowed(cfg, admin):
     return bool(cfg.get("key") and cfg["enabled"] and (admin or cfg["shared"]))
 
 
+def _price(pricing):
+    try:
+        rates = [round(float(pricing[k]) * 1e6, 9) for k in ("prompt", "completion")]
+        if all(0 < n <= 200 for n in rates) and float(pricing.get("request", 0)) == 0:
+            return rates
+    except (TypeError, ValueError, KeyError):
+        pass
+    return None
+
+
+def _zdr_endpoints(endpoints):
+    """Use regular ZDR prices. Priority and flex tiers have separate conditions."""
+    eligible = {}
+    for ep in endpoints:
+        model = ep.get("model_id")
+        if not model or ep.get("service_tier") not in (None, "standard", "default"):
+            continue
+        if ep.get("supported_parameters") and "structured_outputs" not in ep["supported_parameters"]:
+            continue
+        price = _price(ep["pricing"]) if ep.get("pricing") else None
+        if ep.get("pricing") and not price:
+            continue
+        eligible.setdefault(model, []).append({"tag": ep.get("tag") or "", "price": price})
+    return eligible
+
+
+def direct_rates(meta, providers):
+    if not meta.get("zdr"):
+        return None
+    if "endpoints" not in meta:
+        return meta["price"]
+    prices = []
+    for endpoint in meta["endpoints"]:
+        tag = endpoint["tag"]
+        if providers and tag and not any(tag == p or tag.startswith(p + "/") for p in providers):
+            continue
+        prices.append(endpoint["price"] or meta["price"])
+    return min(prices, key=lambda pair: pair[0] * 10 + pair[1], default=None)
+
+
 def catalog(refresh=False):
     """Cache public text models and list prices per million tokens for one day."""
     saved = _read("router_models.json")
-    if not refresh and saved.get("at", 0) > time.time() - 86400:
+    if not refresh and saved.get("version") == 2 and saved.get("at", 0) > time.time() - 86400:
         return saved["models"]
     try:
         rows = request_api("models")["data"]
         # Model availability differs from ZDR availability. The request itself
         # always enforces ZDR, even when the public directory is stale.
         endpoints = request_api("endpoints/zdr")["data"]
-        eligible = {ep["model_id"] for ep in endpoints if ep.get("model_id")}
+        eligible = _zdr_endpoints(endpoints)
         models = {}
         for row in rows:
             mid = row["id"]
@@ -120,23 +163,22 @@ def catalog(refresh=False):
             params = row.get("supported_parameters") or []
             if not mid.endswith(":batch") and "structured_outputs" not in params:
                 continue
-            pricing = row.get("pricing") or {}
-            try:
-                price = [float(pricing[k]) * 1e6 for k in ("prompt", "completion")]
-                if not all(0 < n <= 200 for n in price) or float(pricing.get("request", 0)) > 0:
-                    continue
-            except (TypeError, ValueError, KeyError):
+            price = _price(row.get("pricing"))
+            if not price:
                 continue
             models.setdefault(base, {})["batch" if mid != base else "price"] = price
             if mid == base:
                 models[base]["zdr"] = base in eligible
+                models[base]["endpoints"] = eligible.get(base, [])
+                if base in eligible:
+                    models[base]["price"] = direct_rates(models[base], [])
                 models[base]["reasoning"] = "reasoning" in params
                 models[base]["context"] = row.get("context_length") or 0
                 models[base]["output"] = (row.get("top_provider") or {}).get("max_completion_tokens") or 0
         models = {k: v for k, v in models.items() if "price" in v}
         if not models:
             raise ValueError()
-        _write("router_models.json", {"models": models, "at": time.time()})
+        _write("router_models.json", {"version": 2, "models": models, "at": time.time()})
         return models
     except (Problem, ValueError, TypeError, KeyError):
         if not refresh and saved.get("at", 0) > time.time() - 7 * 86400:
@@ -164,15 +206,60 @@ def classify(task, message):
 def select(cfg, kind):
     if kind in cfg["overrides"]:
         return cfg["overrides"][kind]
-    if kind in ("plan", "season", "strategy", "month"):
-        return SONNET if cfg["profile"] == "eco" else OPUS
-    if kind in ("complex", "deep", "planbatch", "replan", "return", "week", "perfSummary", "recommendation"):
-        if cfg["profile"] == "quality" and kind in ("complex", "planbatch", "replan"):
+    profile = cfg["profile"]
+    if kind in ("plan", "season", "strategy"):
+        return TERRA if profile == "eco" else OPUS
+    if profile == "quality":
+        if kind in ("complex", "planbatch", "replan", "month"):
             return OPUS
-        return HAIKU if cfg["profile"] == "eco" and kind in ("week", "perfSummary", "recommendation") else SONNET
-    if cfg["profile"] == "quality" and kind in ("analysis", "chat", "dailycheck"):
+        if kind in ("morning", "dailycheck", "alternative", "lessons", "focus", "mobility"):
+            return MISTRAL
         return SONNET
-    return HAIKU
+    if kind in ("planbatch", "replan", "complex", "recommendation", "return", "month"):
+        return GEMINI if profile == "eco" else TERRA
+    if kind in ("analysis", "deep", "week", "perfSummary"):
+        return MISTRAL if profile == "eco" and kind == "analysis" else GEMINI
+    return MISTRAL
+
+
+def candidates(cfg, kind):
+    model = select(cfg, kind)
+    yield model
+    if not cfg["fallback"]:
+        return
+    if kind in cfg["overrides"]:
+        # Preserve the existing fallback policy for manually pinned Claude models.
+        if model in (OPUS, SONNET):
+            yield SONNET if model == OPUS else HAIKU
+        return
+    alternatives = {
+        MISTRAL: (HAIKU,),
+        GEMINI: (TERRA, SONNET, HAIKU),
+        TERRA: (GEMINI, SONNET),
+        OPUS: (TERRA, SONNET, GEMINI),
+        SONNET: (TERRA, GEMINI, HAIKU),
+    }
+    yield from alternatives.get(model, ())
+
+
+def routes(cfg, models, kind, task):
+    """A chat about season planning still needs a synchronous answer."""
+    choices = list(candidates(cfg, kind))
+    if cfg["batch"] and task in BATCH:
+        batch = [model for model in choices if "batch" in models.get(model, {})]
+        if batch and (task == "planbatch" or batch[0] == choices[0]):
+            return batch, True
+    direct = [model for model in choices if direct_rates(models.get(model, {}), cfg["providers"])]
+    return direct, False
+
+
+def automatic_models(cfg, models):
+    automatic = {**cfg, "overrides": {}}
+    defaults = {}
+    for task in TASKS:
+        choices, _ = routes(automatic, models, task, task)
+        defaults[task] = choices[0] if choices else select(automatic, task)
+    return defaults
 
 
 def save(data):
@@ -203,15 +290,11 @@ def save(data):
         if any(k not in TASKS or not isinstance(v, str) or (cfg["enabled"] and v not in models)
                for k, v in cfg["overrides"].items()):
             raise Problem("Modell oder Aufgabe nicht verfügbar.")
-        if cfg["enabled"] and any(select(cfg, t) not in models for t in TASKS):
-            raise Problem("Ein benötigtes Standardmodell fehlt. Bitte Modellliste aktualisieren.")
         if cfg["enabled"]:
             for task in TASKS:
-                model = select(cfg, task)
-                if task in BATCH and cfg["batch"] and "batch" in models[model]:
-                    continue
-                if not any(models.get(m, {}).get("zdr") for m in candidates(cfg, model)):
-                    raise Problem(f"{TASKS[task]} benötigt ein ZDR-Modell oder ein erlaubtes Ersatzmodell.")
+                choices, _ = routes(cfg, models, task, task)
+                if not choices:
+                    raise Problem(f"{TASKS[task]} benötigt ein verfügbares Modell. Anbieter und ZDR prüfen.")
         cfg.update(key=key, revision=os.urandom(12).hex())
         _write("openrouter.json", cfg)
 
@@ -219,28 +302,21 @@ def save(data):
 def public(admin):
     cfg = config()
     cached = _read("router_models.json").get("models", {}) if cfg.get("key") else {}
-    supports = "batch" in cached.get(select(cfg, "planbatch"), {})
+    _, supports = routes(cfg, cached, "planbatch", "planbatch")
     state = {"available": allowed(cfg, admin), "supports_batch": supports and cfg["batch"]}
     if admin:
         state.update({k: cfg[k] for k in DEFAULTS}, configured=bool(cfg.get("key")),
-                     remaining=cfg.get("remaining"), tasks=TASKS, defaults={
-                         t: select({**cfg, "overrides": {}}, t) for t in TASKS})
+                     remaining=cfg.get("remaining"), tasks=TASKS, defaults=automatic_models(cfg, cached))
     return state
-
-
-def candidates(cfg, model):
-    yield model
-    if cfg["fallback"] and model in (OPUS, SONNET):
-        yield SONNET if model == OPUS else HAIKU
 
 
 def prepare(cfg, models, model, task, prompt, schema, batch, json_mode):
     meta = models.get(model, {})
-    rates = meta.get("batch" if batch else "price")
+    rates = meta.get("batch") if batch else direct_rates(meta, cfg["providers"])
+    if not batch and meta and not rates:
+        raise Problem("Dieses Modell hat gerade keinen erlaubten Anbieter ohne Inhaltsspeicherung.", 409)
     if not rates:
         raise Problem("Dieses Modell unterstützt die gewählte Verarbeitung nicht.")
-    if not batch and not meta.get("zdr"):
-        raise Problem("Dieses Modell hat gerade keinen Anbieter ohne Inhaltsspeicherung.", 409)
     if batch and not cfg["batch"]:
         raise Problem("Sammelaufträge sind deaktiviert.")
     limit = LIMIT.get(task, 6000)
@@ -252,6 +328,8 @@ def prepare(cfg, models, model, task, prompt, schema, batch, json_mode):
         raise Problem("Kontext zu lang. Bitte ein größeres Modell auswählen.")
     if model == HAIKU and upper > 100000:
         rates = [n * 5 for n in rates]
+    if model == TERRA and upper >= 272000:
+        rates = [rates[0] * 2, rates[1] * 1.5]
     reserve = math.ceil(upper * rates[0] + limit * rates[1])
     body = {"messages": [{"role": "user", "content": prompt}], "max_tokens": limit}
     if schema:

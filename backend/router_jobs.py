@@ -159,15 +159,18 @@ def start(owner, cfg, data, admin):
     if not router.allowed(cfg, admin):
         raise router.Problem("Keine Freigabe für OpenRouter.", 403)
     kind = router.classify(task, str(data.get("message", ""))[:4000])
-    model = router.select(cfg, kind)
-    if data.get("compare"):
-        if not admin or task == "planbatch" or not isinstance(data["compare"], str):
-            raise router.Problem("Vergleich nur für den Betreiber.", 403)
-        model = data["compare"]
+    compare = data.get("compare")
+    if compare and (not admin or task == "planbatch" or not isinstance(compare, str)):
+        raise router.Problem("Vergleich nur für den Betreiber.", 403)
     if task in ("planbatch", "dailycheck", "morning") or data.get("automatic"):
         access(owner, cfg)
     models = router.catalog()
-    batch = task in router.BATCH and not data.get("compare") and cfg["batch"] and "batch" in models.get(model, {})
+    if compare:
+        choices, batch = [compare], False
+    else:
+        choices, batch = router.routes(cfg, models, kind, task)
+    if not choices:
+        raise router.Problem("Kein passendes Modell verfügbar. Anbieter und ZDR prüfen.", 409)
     snapshot = None
     now = time.time()
     due = now
@@ -184,13 +187,25 @@ def start(owner, cfg, data, admin):
         snapshot = json.dumps(plan_state(owner, first))
         if days == 6:
             due = datetime.combine(date.today()+timedelta(days=1), wall_time(2)).timestamp()
-    original = model
-    if not batch and not data.get("compare"):
-        model = next((candidate for candidate in router.candidates(cfg, original)
-                      if models.get(candidate, {}).get("zdr")), original)
-    sig = digest([cfg["revision"], task, original, batch, snapshot or prompt, schema, bool(data.get("json"))])
+    sig = digest([cfg["revision"], task, kind, compare or router.select(cfg, kind), bool(compare),
+                  batch, snapshot or prompt, schema, bool(data.get("json"))])
     ttl = 7 * DAY if snapshot else DAY if task not in ("chat", "plan", "replan", "alternative", "mobility") else 90
-    body, price, rates = router.prepare(cfg, models, model, task, prompt, schema, batch, data.get("json"))
+
+    def prepare(model):
+        return router.prepare(cfg, models, model, task, prompt, schema, batch, data.get("json"))
+
+    model = choices[0]
+    body, price, rates = prepare(model)
+
+    def cheaper_options():
+        for candidate in choices[1:]:
+            try:
+                payload, amount, prices = prepare(candidate)
+            except router.Problem:
+                continue
+            if amount <= price:
+                yield candidate, payload, amount, prices
+
     jid = uuid.uuid4().hex
     with ledger() as db:
         existing = db.execute("""SELECT * FROM jobs WHERE owner=? AND sig=? AND stamp>?
@@ -206,16 +221,18 @@ def start(owner, cfg, data, admin):
                                  (owner,)).fetchone()[0]
             if waiting >= 6:
                 raise router.Problem("Es laufen bereits mehrere Aufträge. Bitte kurz warten.", 429)
+        try:
             reserve(db, cfg, owner, price)
-        if not batch:
-            try:
-                reserve(db, cfg, owner, price)
-            except router.Problem:
-                if not cfg["fallback"] or data.get("compare") or model not in (router.OPUS, router.SONNET):
-                    raise
-                model = router.SONNET if model == router.OPUS else router.HAIKU
-                body, price, rates = router.prepare(cfg, models, model, task, prompt, schema, False, data.get("json"))
-                reserve(db, cfg, owner, price)
+        except router.Problem:
+            for alternative in cheaper_options():
+                try:
+                    reserve(db, cfg, owner, alternative[2])
+                except router.Problem:
+                    continue
+                model, body, price, rates = alternative
+                break
+            else:
+                raise
         db.execute("""INSERT INTO jobs(id,owner,stamp,month,revision,sig,kind,model,state,due,payload,snapshot,reserved)
             VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                    (jid, owner, now, month_key(), cfg["revision"], sig, task, model,
@@ -230,13 +247,12 @@ def start(owner, cfg, data, admin):
             reply = router.request_api("chat/completions", cfg["key"], body)
         except router.Problem as exc:
             # One cheaper retry only after an explicit rejection. Never repeat an ambiguous timeout.
-            if (not cfg["fallback"] or data.get("compare") or model != original or exc.remote not in (404, 429, 503)
-                    or model not in (router.OPUS, router.SONNET)):
+            if model != choices[0] or exc.remote not in (404, 429, 503):
                 raise
-            model = router.SONNET if model == router.OPUS else router.HAIKU
-            body, retry_price, rates = router.prepare(cfg, models, model, task, prompt, schema, False, data.get("json"))
-            if retry_price > price:
-                raise exc
+            alternative = next(cheaper_options(), None)
+            if not alternative:
+                raise
+            model, body, _, rates = alternative
             reply = router.request_api("chat/completions", cfg["key"], body)
         settle(jid, owner, task, model, reply, rates, False)
     except Exception as exc:

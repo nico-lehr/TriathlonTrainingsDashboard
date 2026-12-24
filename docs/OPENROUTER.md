@@ -11,9 +11,16 @@ Die Standardeinstellungen gelten ausschließlich für das Betreiberkonto. Die Fr
 
 ## Automatik
 
-Das Profil „Ausgewogen“ bevorzugt Haiku für Routine, Sonnet für die Wochenplanung und komplexere Fragen sowie Opus für umfassende neue Pläne, Saison, Strategie und Monatsberichte. Für Chat und Umplanung beeinflusst die aktuelle Nachricht die Zuordnung. Der Betreiber kann unter **Automatik & Grenzen** ein Profil oder einzelne Modelle ändern. Die Modellliste wird täglich bei Bedarf geladen. Modelle brauchen Unterstützung für strukturierte Antworten.
+Ein OpenRouter-Schlüssel genügt für alle Modelle. Das Standardprofil „Ausgewogen“ verteilt neue Anfragen automatisch. Der Betreiber sieht die Auswahl unter **Automatik & Grenzen → Modelle je Aufgabe**. Eigene Modellzuordnungen haben Vorrang. Bei Chat und Umplanung beeinflusst die aktuelle Nachricht die Zuordnung.
 
-Direkte Anfragen verlangen Zero Data Retention (ZDR). Die Verfügbarkeit ändert sich. Fehlt zum Beispiel ein ZDR-Endpunkt für Opus, kann Sonnet einspringen. Bei einem Kostenlimit oder einer ausdrücklichen Ablehnung wegen Überlastung kann die Automatik ebenfalls auf ein günstigeres Claude-Modell ausweichen. Nach unklarem Verbindungsabbruch wird derselbe Aufruf nicht automatisch an ein anderes Modell geschickt. Die Anbieterliste begrenzt die ausführenden Anbieter, auch beim Ausweichen. Namen der Modellhersteller und [Anbieter-Kürzel](https://openrouter.ai/docs/guides/routing/provider-selection) können sich unterscheiden.
+| Aufgaben | Bevorzugtes Modell |
+| --- | --- |
+| Morgenbericht, einfache Chatfragen, Plan-Check, Einheit tauschen, Erkenntnisse, Belastung und Mobilität | Mistral 5 Flash |
+| Trainingsanalyse, Detailanalyse, Leistungsübersicht und Wochenrückblick | Gemini 3.8 Flash |
+| Wochenplan im Voraus, Umplanung, komplexe Fragen, Ziele und Empfehlungen, Wiedereinstieg und Monatsanalyse | GPT‑6.1 Terra |
+| Kompletter Trainingsplan, Saisonplanung und Wettkampfstrategie | Claude Opus 5.6, bei fehlendem ZDR für Sofortanfragen zunächst GPT‑6.1 Terra |
+
+Sofortanfragen erfordern Zero Data Retention (ZDR). Die Automatik prüft Verfügbarkeit, unterstützte Antwortformate und Preise anhand des täglich aktualisierten Katalogs. ZDR-Preise können vom allgemeinen Listenpreis abweichen. Bei aktivierten Ersatzmodellen berücksichtigt der Coach passende Alternativen. Bei Kostenlimits und ausdrücklicher Überlastung begrenzt die ursprüngliche Reservierung die Kosten des Ersatzmodells. Nach einem unklaren Verbindungsabbruch unterbleibt ein erneuter Versand. Die Anbieterliste begrenzt die ausführenden Anbieter bei jeder Anfrage. Namen der Modellhersteller und [Anbieter-Kürzel](https://openrouter.ai/docs/guides/routing/provider-selection) können sich unterscheiden.
 
 - Bei **sechs Kalendertagen** Restplan übergibt die geöffnete App einen vorbereiteten Auftrag an den Pi. Ab 02:00 Uhr des Folgetags (Serverzeit) darf er ihn absenden. Bei **zwei bis fünf Tagen** beginnt die Hintergrundverarbeitung zeitnah. Für ausreichenden Vorlauf das Dashboard regelmäßig öffnen.
 - Bei höchstens einem Tag Vorlauf, persönlich angestoßenen Planänderungen und Chat erfolgt die Antwort direkt. Ein noch ausstehender Batch kann trotz Dringlichkeit bereits Kosten verursacht haben.

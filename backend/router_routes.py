@@ -14,6 +14,7 @@ def router_config():
         if request.method == "GET":
             cfg = router.config()
             data = {"models": router.catalog(request.args.get("refresh") == "1"), **jobs.stats()}
+            data["defaults"] = router.automatic_models(cfg, data["models"])
             if cfg.get("key") and request.args.get("refresh") == "1":
                 info = router.request_api("key", cfg["key"]).get("data") or {}
                 data["remaining"] = info.get("limit_remaining")
