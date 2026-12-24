@@ -38,7 +38,7 @@ function buildWorkoutLessonsHtml(w) {
   const ai = s.ai;
   const updates = (s.updates || []).map(u => {
     const l = lessonsStore.learnings.find(x => x.id === u.id);
-    return l ? `<li><b>${lEsc(L_UPDATE_TEXT[u.urteil] || u.urteil)}:</b> ${lEsc(l.aussage)} ${lessonBadge(learningState(l).status)}</li>` : "";
+    return l && relevantLearning(l, s.sport) ? `<li><b>${lEsc(L_UPDATE_TEXT[u.urteil] || u.urteil)}:</b> ${lEsc(l.aussage)} ${lessonBadge(learningState(l).status)}</li>` : "";
   }).join("");
   if (!facts.length && !ai) return "";
   // Kurz zuerst: ein Satz Fazit und ein Tipp. Alles andere eingeklappt.
@@ -88,7 +88,7 @@ function renderLessonsCard() {
   const active = all.filter(x => x.s.status !== "verworfen" && x.s.status !== "veraltet");
   const inactive = all.filter(x => !active.includes(x));
   const open = lessonsOpenQuestions({ sport, max: 5 });
-  const recent = Object.values(lessonsStore.sessions)
+  const recent = Object.values(lessonsStore.sessions).map(checkedLessonSession)
     .filter(s => (!sport || s.sport === sport) && (s.ai || (s.facts && s.facts.length)))
     .sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 6);
   const sports = ["alle", ...new Set(lessonsStore.learnings.map(l => l.sport).concat(Object.values(lessonsStore.sessions).map(s => s.sport)).filter(Boolean))];

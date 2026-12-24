@@ -219,8 +219,9 @@ function miFromDef(id, w, all) {
 function miPlannedIntensity(w) {
   if (!w._date || typeof plannedWorkouts === "undefined" || typeof localDateStr !== "function") return null;
   const key = localDateStr(w._date);
-  const p = plannedWorkouts.find(x => x.date === key && x.sport === w.sport && x.intensity);
-  return p ? p.intensity : null;
+  const plans = plannedWorkouts.filter(x => x.date === key && x.sport === w.sport && x.status !== "uebersprungen");
+  if (plans.length !== 1 || w._work) return null;
+  return plans[0].intensity || null;
 }
 
 // Puls in Zonen - dieselben Zonen wie auf der Garmin-Uhr (hrZoneTable in
@@ -231,7 +232,7 @@ function miHrZone(w, profile, all) {
   const t = hrZoneTable(w.sport, { workout: w, workouts: all, profile });
   if (!t) return null;
   const L = t.lows;
-  const avg = Number(w.avg_hr);
+  const avg = Math.round(w.avg_hr);
   const zone = hrZoneOf(avg, L);
   const top = Math.max(L[4] + 15, t.max || 0, avg + 1);
   const bot = Math.min(L[0] - 15, avg - 1);
@@ -244,7 +245,7 @@ function miHrZone(w, profile, all) {
   else if (planned === "mittel" && zone <= 1) plan = { level: "ok", text: "lockerer als geplant" };
   else if (planned) plan = { level: "good", text: `passt zum Plan (${planned})` };
   // Zeit je Zone (von der Uhr oder aus der Pulskurve)
-  const mins = typeof hrZoneMinutes === "function" ? hrZoneMinutes(w, L) : null;
+  const mins = typeof hrZoneMinutes === "function" ? hrZoneMinutes(w, L, { allowEstimate: false }) : null;
   const sum = mins ? mins.reduce((x, y) => x + y, 0) : 0;
   let timeText = "";
   if (mins && sum > 0 && (w.stream || (w.hr_zones && w.hr_zones.time_s))) {

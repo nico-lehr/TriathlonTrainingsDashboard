@@ -97,7 +97,7 @@ function chatWorkoutLine(w) {
   if (w.pace_min_per_km) bits.push(`${w.pace_min_per_km} min/km`);
   else if (w.pace_min_per_100m) bits.push(`${w.pace_min_per_100m} min/100m`);
   else if (w.speed_kmh != null && w.sport === "Rad") bits.push(`${chatNum(w.speed_kmh, 1)} km/h`);
-  if (w.avg_power_w != null) bits.push(`Ø ${Math.round(w.avg_power_w)} W`);
+  if (w.avg_power_w != null) bits.push(`${w.sport === "Laufen" ? "Laufleistung " : ""}Ø ${Math.round(w.avg_power_w)} W`);
   if (w.avg_hr != null) bits.push(`Ø HF ${w.avg_hr}`);
   return `- ${bits.join(" · ")}`;
 }
@@ -246,6 +246,7 @@ ${history.length ? history.join("\n\n") : "(neues Gespräch)"}
 ${last ? last.text : ""}
 
 So antwortest du:
+- Schwellenwerte sind sportartspezifisch. Die Rad-FTP gilt nur für Radleistung. Laufwatt nur beschreibend verwenden. Für HF-Ziele zählt das berechnete Abschnittsmittel, eine einzelne Pulsspitze ist kein Misserfolg.
 - Bei Intervallen nur die Belastungsabschnitte ähnlicher Länge miteinander vergleichen. Gesamtzeit und Load dienen der Einschätzung der Ermüdung. Erholungsrunden separat betrachten.
 - Deutsch, du-Form, einfache Worte - auch Fachfremde sollen es verstehen. Fachbegriffe kurz erklären.
 - Ehrlich und konkret: stütze dich auf die Daten oben und nenne die Zahlen, auf die du dich beziehst. Fehlen Daten, sag das und erfinde nichts; schlag ggf. vor, was der Athlet anhängen kann (ein Training, die letzten 3 Monate, Erholung 30 Tage, Plan 6 Wochen).

@@ -8,7 +8,7 @@ function ctxWorkText(w) {
   const k = view._work;
   if (!k) return "";
   const parts = [workSummaryText(view)];
-  if (view.normalized_power_w != null) parts.push(`NP ${Math.round(view.normalized_power_w)} W`);
+  if (w.sport === "Rad" && view.normalized_power_w != null) parts.push(`NP ${Math.round(view.normalized_power_w)} W`);
   if (view.avg_power_w && view.speed_kmh != null && sportGroup(w.sport) === "Rad") {
     parts.push(`Ø ${fmtNum(view.speed_kmh, 1)} km/h`);
   }
@@ -36,8 +36,8 @@ function ctxTotalMetrics(w) {
   } else if (w.pace_min_per_100m) values.push(`Ø ${w.pace_min_per_100m} min/100m`);
   else if (w.speed_kmh != null) values.push(`Ø ${fmtNum(w.speed_kmh, 1)} km/h`);
   if (w.avg_hr != null) values.push(`Ø HF ${Math.round(w.avg_hr)}`);
-  if (w.avg_power_w != null) values.push(`Ø ${Math.round(w.avg_power_w)} W`);
-  if (w.normalized_power_w != null) values.push(`NP ${Math.round(w.normalized_power_w)} W`);
+  if (w.avg_power_w != null) values.push(`${w.sport === "Laufen" ? "Laufleistung " : ""}Ø ${Math.round(w.avg_power_w)} W`);
+  if (w.sport === "Rad" && w.normalized_power_w != null) values.push(`NP ${Math.round(w.normalized_power_w)} W`);
   if (w.avg_cadence != null && w.sport !== "Schwimmen") values.push(`Ø Kadenz ${Math.round(w.avg_cadence)}`);
   return values.join(", ");
 }
@@ -240,7 +240,7 @@ function buildCompactContext(goal, { forPlan = false, forChat = false } = {}) {
   if (athleteProfile.typicalSessionMin) profBits.push(`~${athleteProfile.typicalSessionMin} Min./Einheit`);
   const swimRange = typeof swimMeterRange === "function" ? swimMeterRange() : null;
   if (swimRange) profBits.push(`Schwimmeinheiten ${swimRange.min && swimRange.max ? `${swimRange.min}-${swimRange.max} m` : swimRange.min ? `mind. ${swimRange.min} m` : `max. ${swimRange.max} m`}`);
-  if (athleteProfile.ftpWatts) profBits.push(`FTP ${athleteProfile.ftpWatts}W`);
+  if (athleteProfile.ftpWatts) profBits.push(`Rad-FTP ${athleteProfile.ftpWatts} W (nur Radfahren, Laufwatt separat)`);
   if (athleteProfile.runThresholdPace) profBits.push(`Schwellenpace Lauf ${athleteProfile.runThresholdPace}/km`);
   if (athleteProfile.swimCss) profBits.push(`CSS Schwimmen ${athleteProfile.swimCss}/100m`);
   if (athleteProfile.weeklyHours) profBits.push(`verfügbar ${athleteProfile.weeklyHours}h/Woche`);
@@ -605,7 +605,7 @@ function workoutTimelineContextLines(w, now = new Date()) {
 
   // Was an dem Tag geplant war (gleiche Sportart)
   const planned = (typeof plannedWorkouts !== "undefined" ? plannedWorkouts : [])
-    .filter(p => p.date === key && p.sport === w.sport).slice(0, 2);
+    .filter(p => p.date === key && p.sport === w.sport && p.status !== "uebersprungen").slice(0, 2);
   planned.forEach(p => {
     const desc = p.description ? `: ${String(p.description).replace(/\s+/g, " ").slice(0, 220)}` : "";
     lines.push(`Geplant war an diesem Tag: „${p.title || p.sport}“ (${p.duration_min ? p.duration_min + " min, " : ""}${p.intensity || "ohne Angabe"})${desc}`);
@@ -648,6 +648,10 @@ function workoutTimelineContextLines(w, now = new Date()) {
   const after = all.filter(o => o._date > w._date).sort((a, b) => a._date - b._date).slice(0, 10);
   if (after.length) {
     const bits = after.map(o => {
+      // Andere Sportarten erklären die Vorbelastung, liefern aber keine Vergleichswerte.
+      if (o.sport !== w.sport) {
+        return fmtDate(o._date) + " " + o.sport + (o.duration_min ? " " + Math.round(o.duration_min) + " min" : "");
+      }
       const note = typeof getWorkoutNote === "function" ? getWorkoutNote(o.file) : null;
       const pace = o.pace_min_per_100m ? ` ${o.pace_min_per_100m} min/100m` : o.pace_min_per_km ? ` ${o.pace_min_per_km} min/km` : "";
       const dist = o.distance_km != null ? (o.sport === "Schwimmen" ? ` ${Math.round(o.distance_km * 1000)} m` : ` ${fmtNum(o.distance_km, 1)} km`) : "";
@@ -663,19 +667,23 @@ function workoutTimelineContextLines(w, now = new Date()) {
   // Schwellenwerte, die HEUTE gelten
   const p = typeof athleteProfile !== "undefined" && athleteProfile ? athleteProfile : {};
   const thr = [];
-  if (p.swimCss) {
+  if (w.sport === "Schwimmen" && p.swimCss) {
     const t = p.swimCssTest;
     thr.push(`CSS ${p.swimCss} min/100m${t && t.date ? ` (aus CSS-Test vom ${fmtDateFull(new Date(t.date + "T12:00:00"))}${t.t400 && t.t200 ? `: 400 m in ${t.t400}, 200 m in ${t.t200}` : ""})` : ""}`);
   }
-  if (p.ftpWatts) thr.push(`FTP ${p.ftpWatts} W`);
-  if (p.runThresholdPace) thr.push(`Lauf-Schwelle ${p.runThresholdPace} min/km`);
+  if (w.sport === "Rad" && p.ftpWatts) thr.push(`Rad-FTP ${p.ftpWatts} W`);
+  if (w.sport === "Laufen" && p.runThresholdPace) thr.push(`Lauf-Schwelle ${p.runThresholdPace} min/km`);
   if (thr.length) lines.push(`Aktuelle Schwellenwerte im Profil (Stand heute): ${thr.join(" | ")}`);
   return lines;
 }
 
 function buildWorkoutAnalysisContext(w, comparable) {
   const lines = [];
-  const indoor = isIndoorRide(w);
+  comparable = comparable.filter(o => o.sport === w.sport);
+  const indoor = w.sport === "Rad" && isIndoorRide(w);
+  if (w.sport === "Laufen") {
+    lines.push("Lauftraining. Intensität anhand des Laufziels, der Laufpace und der Lauf-Herzfrequenz beurteilen. Watt sind Laufleistung. Ohne eigene Laufschwelle in Watt nur beschreibend verwenden. Keine Leistungsprozente oder Wattzonen ableiten.");
+  }
   const view = typeof workView === "function" ? workView(w) : w;
   const paceOrSpeed = w.pace_min_per_km ? `${w.pace_min_per_km} min/km`
     : w.pace_min_per_100m ? `${w.pace_min_per_100m} min/100m`
@@ -702,6 +710,7 @@ function buildWorkoutAnalysisContext(w, comparable) {
   if (view._work) bits.push(ctxTotalMetrics(w));
   else {
     if (paceOrSpeed) bits.push(paceOrSpeed);
+    if (w.sport === "Laufen" && w.avg_power_w != null) bits.push(`Laufleistung Ø ${Math.round(w.avg_power_w)} W`);
     if (w.avg_hr != null) bits.push(`Ø HF ${w.avg_hr}`);
     if (w.avg_cadence != null) bits.push(`Ø Kadenz ${Math.round(w.avg_cadence)}`);
   }
@@ -719,6 +728,7 @@ function buildWorkoutAnalysisContext(w, comparable) {
     lines.push("Gesamtwerte inklusive Aufwärmen, Pausen und Abwärmen nur für Umfang und Ermüdung verwenden. Leistung nur anhand der Übungsphase bewerten. Fehlende Belastungswerte nicht aus Gesamtwerten ableiten.");
   }
   if (typeof CoachEvidence !== "undefined") lines.push(CoachEvidence.report(w));
+  lines.push("Für Zonenziele gilt die berechnete Zielprüfung des jeweiligen Abschnittsmittels. Eine Spitze allein belegt weder die Dauer einer Überschreitung noch ein verfehltes Ziel. Fehlende oder unsichere Zielzuordnungen offen lassen.");
   if (typeof ctxLapsLine === "function" && (!view._work || typeof CoachEvidence === "undefined")) {
     const lapLine = ctxLapsLine(w, 500);
     if (lapLine) lines.push(lapLine);
@@ -859,6 +869,7 @@ function buildLessonsContext(pw, comparable) {
   const priorAnalyses = comparable
     .map(o => {
       const entry = typeof workoutAnalysisCache !== "undefined" ? workoutAnalysisCache[o.file] : null;
+      if (entry?.local || (entry?.analysis && typeof CoachEvidence !== "undefined" && CoachEvidence.conflicts(o, entry.analysis))) return null;
       if (entry && typeof workoutAnalysisCtxNeeded === "function" && !(entry.ctx >= workoutAnalysisCtxNeeded(o))) return null;
       return entry;
     })

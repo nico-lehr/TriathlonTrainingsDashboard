@@ -119,23 +119,28 @@ const CoachEvidence = (() => {
     return flat.flatMap((s,i) => s.type === "interval" ? [{step:s, rest:["rest","recovery"].includes(flat[i+1]?.type) ? flat[i+1] : null}] : []);
   }
 
-  function zone(w, seg, target) {
-    if (!target?.zone) return null;
+  function zone(w, seg, target, hrTable) {
+    if (!Number.isInteger(target?.zone) || target.zone < 1 || target.zone > 5) return null;
     const z = target.zone, prof = profile();
     let value, lo, hi, label;
     if (target.kind === "hr_zone") {
-      const t = hrZoneTable(w.sport,{workout:w,profile:prof,workouts:[]});
-      value = seg.hr; lo = t?.lows[z-1]; hi = t?.lows[z] != null ? t.lows[z]-1 : t?.max || 240; label = "HF";
-    } else if (target.kind === "power_zone") {
+      const t = hrTable;
+      const avg = num(seg.hr) && seg.hr > 0 ? Math.round(seg.hr) : null;
+      const hit = t && avg != null ? hrZoneOf(avg, t.lows) === z : null;
+      const range = !t ? "" : z === 5 ? "ab " + t.lows[4] : t.lows[z-1] + "–" + (t.lows[z]-1);
+      const text = "HF Z" + z + " " + (hit == null ? "offen" : hit ? "erreicht" : "außerhalb")
+        + " (Ø " + show(avg, " bpm") + (range ? ", Ziel " + range + " bpm" : ", Zonengrenzen fehlen") + ")";
+      return { kind: target.kind, hit, text };
+    } else if (target.kind === "power_zone" && w.sport === "Rad") {
       const t = prof.ftpWatts && computeBikePowerZones(prof.ftpWatts)[z-1];
       value = seg.power; lo = t?.lowW; hi = t?.highW; label = "Watt";
-    } else if (target.kind === "pace_zone") {
+    } else if (target.kind === "pace_zone" && ["Laufen","Schwimmen"].includes(w.sport)) {
       const t = computePaceZonesFromThreshold(w.sport === "Schwimmen" ? prof.swimCss : prof.runThresholdPace)?.[z-1];
       value = seg.speed > 0 ? Math.round((w.sport === "Schwimmen" ? 100 : 1000)/seg.speed) : null;
       lo = t && paceToSeconds(t.fastPace); hi = t && paceToSeconds(t.slowPace); label = "Pace";
     } else return null;
     const hit = [value,lo,hi].every(num) ? value >= lo && value <= hi : null;
-    return {hit,text:label+" Z"+z+" "+(hit == null ? "offen" : hit ? "erreicht" : "außerhalb")};
+    return {kind: target.kind, hit,text:label+" Z"+z+" "+(hit == null ? "offen" : hit ? "erreicht" : "außerhalb")};
   }
 
   const amount = s => s?.duration_min ? show(s.duration_min*60," s") : s?.distance_km ? show(s.distance_km*1000," m") : "";
@@ -157,8 +162,11 @@ const CoachEvidence = (() => {
       if (diff == null) return "";
       return " ("+(Math.round(diff)>0 ? "+" : "")+show(diff, step.duration_min ? " s" : " m")+")";
     }
+    const hrTable = steps.some(s => s.step.target?.kind === "hr_zone")
+      ? hrZoneTable(w.sport, { workout: w, profile: profile(), workouts: all() }) : null;
     rows.forEach((row,i) => {
-      const {step,rest} = steps[i], z = zone(w,row.seg,step.target);
+      const {step,rest} = steps[i], z = zone(w,row.seg,step.target,hrTable);
+      row.zone = z;
       if (z?.hit != null) { rated++; if (z.hit) hits++; }
       const gap = row.gap;
       if (gap && rest?.duration_min) differences.push(gap.dur - rest.duration_min*60);
@@ -167,6 +175,9 @@ const CoachEvidence = (() => {
     });
     if (differences.length) parts.push("Pausenabweichung Ø "+show(mean(differences)," s")+" (Ist minus Soll)");
     if (rated) parts.push(hits+"/"+rated+" messbare Abschnittsmittel im Zielbereich");
+    if (rows.some(row => row.zone?.kind === "hr_zone")) {
+      parts.push("HF-Ziel nach Abschnittsmittel. Maximalpuls separat, Dauer einer Überschreitung daraus unbekannt");
+    }
     return parts.join(" · ");
   }
 
@@ -343,7 +354,7 @@ const CoachEvidence = (() => {
   const performance = (s,sport) => {
     const bits = [];
     if (s.speed > 0 && sport !== "Rad") bits.push(secondsToPace((sport === "Schwimmen"?100:1000)/s.speed)+(sport === "Schwimmen"?"/100m":"/km"));
-    if (num(s.power)) bits.push(show(s.power," W"));
+    if (num(s.power)) bits.push((sport === "Laufen" ? "Laufleistung " : "") + show(s.power," W"));
     else if (sport === "Rad" && s.speed > 0) bits.push(decimal(s.speed*3.6)+" km/h");
     return bits.join(" · ") || "–";
   };
@@ -373,5 +384,43 @@ const CoachEvidence = (() => {
     if (w._date) lines.push(load(w._date),memory(w._date,w.sport));
     return lines.filter(Boolean).join("\n");
   }
-  return { detail,compact,report,conditions,weather,fields,columns,cells,load,memory,comparable };
+  // Gleiche Prüfung für gespeicherte Texte und neue Antworten aller KI-Anbieter.
+  function foreignThreshold(sport, text) {
+    if (!sport || sport === "Allgemein") return false;
+    return (sport !== "Rad" && /\b(?:rad|bike|lauf)?FTP(?:wert|anteil|grenze)?\b|fun[ck]tion(?:al|elle)\w* (?:threshold power|schwellenleistung)|\d\s*%\s*(?:(?:der|deiner|seiner)\s+)?(?:rad[- ]?)?schwellenleistung|intensitätsfaktor|\bIF\s*[:=]?\s*\d[.,]\d/i.test(text))
+      || (sport !== "Schwimmen" && /\bCSS\b/i.test(text));
+  }
+
+  function conflicts(w, text) {
+    if (foreignThreshold(w.sport, text)) return true;
+    // Ein verfehltes Dauer- oder Distanzziel ist trotz passendem Puls möglich.
+    const rejected = /(?:ziel|zone|z\d|prüfung)[^.!?\n]{0,80}(?:verfehlt|nicht (?:erreicht|getroffen|eingehalten|bestanden)|fehlgeschlagen|schlug[^.!?\n]{0,60}fehl)/i;
+    if (!rejected.test(text) || !/spitze|maximalpuls|höchstpuls|hf.max|peak/i.test(text)) return false;
+    const targets = detail(w).rows.map(r => r.zone).filter(Boolean);
+    return targets.length > 0 && targets.every(t => t.kind === "hr_zone" && t.hit);
+  }
+
+  // Bei Widersprüchen nur die lokalen Messwerte anzeigen, ohne erneuten API-Aufruf.
+  function localSummary(w) {
+    const {rows, estimated} = detail(w);
+    const v = workView(w);
+    const metrics = [];
+    if (v.pace_min_per_km) metrics.push(v.pace_min_per_km + " min/km");
+    if (v.pace_min_per_100m) metrics.push(v.pace_min_per_100m + " min/100 m");
+    if (v.avg_hr) metrics.push("Ø " + show(v.avg_hr, " bpm"));
+    if (v.max_hr) metrics.push("Spitze " + show(v.max_hr, " bpm"));
+    if (v.avg_power_w) metrics.push((w.sport === "Laufen" ? "Laufleistung " : "Leistung ") + show(v.avg_power_w, " W"));
+    const lines = ["Lokale Auswertung · " + w.sport + ". Die KI-Antwort passte nicht zu den Trainingsdaten."];
+    if (metrics.length) lines.push((rows.length ? (estimated ? "Geschätzter Hauptteil" : "Hauptteil") : "Gesamte Einheit") + " mit " + metrics.join(", ") + ".");
+    const targets = rows.map(r => r.zone).filter(Boolean);
+    const rated = targets.filter(t => t.hit != null);
+    if (targets.length === 1) lines.push(targets[0].text + ".");
+    else if (rated.length) lines.push(rated.filter(t => t.hit).length + " von " + rated.length + " messbaren Abschnittsmitteln im Zielbereich.");
+    if (targets.some(t => t.kind === "hr_zone")) {
+      lines.push("Für das Pulsziel zählt der Abschnittsdurchschnitt. Die Spitze allein sagt nichts über die Zeit oberhalb der Zone aus.");
+    }
+    return lines.join("\n\n");
+  }
+  return { detail,compact,report,conditions,weather,fields,columns,cells,load,memory,comparable,
+    foreignThreshold, conflicts, localSummary };
 })();

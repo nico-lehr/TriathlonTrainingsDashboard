@@ -700,6 +700,8 @@ function buildWorkoutLoadStatsHtml(w) {
 // drumherum neu aufzubauen.
 function buildWorkoutAnalysisHtml(w) {
   const state = workoutAnalysisCache[w.file] || {};
+  const suspect = state.analysis && !state.local && CoachEvidence.conflicts(w, state.analysis);
+  const analysis = suspect ? CoachEvidence.localSummary(w) : state.analysis;
   const btnLabel = state.loading ? "Werte aus …" : (state.analysis ? "Neu auswerten" : "KI-Auswertung starten");
   return `
     <div class="wd-analysis" data-file="${encodeURIComponent(w.file)}">
@@ -711,8 +713,8 @@ function buildWorkoutAnalysisHtml(w) {
         </div>
       </div>
       ${state.error ? `<p class="goal-error">${escapeHtml(state.error)}</p>` : ""}
-      ${state.analysis && !state.loading && !(state.ctx >= workoutAnalysisCtxNeeded(w)) ? `<p class="wd-analysis-old">Diese Auswertung stammt von vor einem Update und kennt noch nicht alles, was der Coach heute sieht (z. B. die Einordnung deiner Messwerte). Tippe auf „Neu auswerten“ für eine genauere Rückmeldung.</p>` : ""}
-      ${state.analysis ? `<div class="goal-recommendation">${formatRecommendation(state.analysis)}</div>` : ""}
+      ${state.analysis && !state.loading && !suspect && !(state.ctx >= workoutAnalysisCtxNeeded(w)) ? `<p class="wd-analysis-old">Diese ältere Auswertung kann andere Sportarten oder Pulsspitzen falsch einordnen. Tippe auf „Neu auswerten“ für die aktuelle Zielprüfung.</p>` : ""}
+      ${state.analysis ? `<div class="goal-recommendation">${formatRecommendation(analysis)}</div>` : ""}
       ${typeof buildWorkoutLessonsHtml === "function" ? buildWorkoutLessonsHtml(w) : ""}
     </div>`;
 }

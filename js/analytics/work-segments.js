@@ -469,7 +469,7 @@ function workSummaryText(w) {
   if (k.dist_m) bits.push(k.dist_m >= 1000 && g !== "Schwimmen" ? `${fmtNum(k.dist_m / 1000, 2)} km` : `${Math.round(k.dist_m)} m`);
   if (v.pace_min_per_km) bits.push(`Ø ${v.pace_min_per_km} min/km`);
   else if (v.pace_min_per_100m) bits.push(`Ø ${v.pace_min_per_100m} min/100m`);
-  if (v.avg_power_w) bits.push(`Ø ${Math.round(v.avg_power_w)} W`);
+  if (v.avg_power_w) bits.push(`${g === "Laufen" ? "Laufleistung " : ""}Ø ${Math.round(v.avg_power_w)} W`);
   else if (g === "Rad" && v.speed_kmh) bits.push(`Ø ${fmtNum(v.speed_kmh, 1)} km/h`);
   if (v.avg_hr) bits.push(`Ø HF ${v.avg_hr}`);
   const peak = workPeakHr(k);

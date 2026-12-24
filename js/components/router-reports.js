@@ -43,7 +43,7 @@ function routerShowReports() {
   dialog.className = "or-dialog";
   dialog.id = "or-dialog";
   dialog.setAttribute("aria-label", "Coach-Berichte");
-  const workouts = chatWorkoutsSince(120).reverse();
+  const workouts = chatWorkoutsSince(120).filter(w => w.file && !w.is_summary).reverse();
   const labels = Object.entries(ROUTER_REPORTS);
   const admin = claudeStatus.admin;
   const historyKey = "triathlon_router_reports_v1";
@@ -65,19 +65,29 @@ function routerShowReports() {
   const kind = $("[data-kind]"), button = $("[data-run]"), out = $("[data-report]");
   const workout = $("[data-workout]");
   for (const [i,w] of workouts.entries()) workout.add(new Option(chatWorkoutDay(w) + " · " + w.sport + " · " + Math.round(w.duration_min || 0) + " min", i));
+  // Frühere Detailberichte waren nur unter „deep“ abgelegt. Ohne Zuordnung
+  // zu einer Datei könnte hier der Bericht einer ganz anderen Sportart stehen.
+  const byKey = new Map(workouts.map(w => ["deep:" + w.file, w]));
+  const reportKey = () => kind.value === "deep" ? "deep:" + workouts[workout.value]?.file : kind.value;
+  // Detailberichte nur für weiterhin auswählbare Einheiten vorhalten.
+  for (const key of Object.keys(history)) {
+    if (key.startsWith("deep:") && !byKey.has(key)) delete history[key];
+  }
   let timer, busy = false;
   function show() {
     clearTimeout(timer);
     workout.parentNode.hidden = kind.value !== "deep" && $("[data-type]")?.value !== "deep";
-    const item = history[kind.value];
+    const item = history[reportKey()];
     out.className = item ? "or-answer" : "";
     out.textContent = item ? item.at + " · " + item.model + "\n" + (item.text || "In Vorbereitung …") : "";
-    button.disabled = busy || !!item?.pending;
-    if (item?.pending) timer = setTimeout(() => collect(kind.value), 60000);
+    button.disabled = busy || !!item?.pending || (kind.value === "deep" && !workouts.length);
+    if (item?.pending) timer = setTimeout(() => collect(reportKey()), 60000);
   }
   function remember(key, data) {
+    const selected = byKey.get(key);
+    const local = selected && data.text && CoachEvidence.conflicts(selected, data.text);
     history[key] = { id:data.id, model:data.model, pending:data.status === "pending", at:history[key]?.id === data.id ? history[key].at : todayStr(),
-      text:data.status === "failed" ? "Auftrag fehlgeschlagen. Bitte später erneut versuchen." : data.text };
+      text:data.status === "failed" ? "Auftrag fehlgeschlagen. Bitte später erneut versuchen." : local ? CoachEvidence.localSummary(selected) : data.text };
     storeSet(historyKey, history);
     if (dialog.open) show();
   }
@@ -91,20 +101,29 @@ function routerShowReports() {
     }
     if (dialog.open) show();
   }
-  kind.onchange = () => { show(); collect(kind.value); };
+  kind.onchange = workout.onchange = () => {
+    $("[data-results]")?.replaceChildren();
+    show();
+    collect(reportKey());
+  };
   button.onclick = async () => {
     const task = kind.value;
-    busy = button.disabled = kind.disabled = true;
+    const key = reportKey();
+    const selected = workouts[workout.value];
+    busy = button.disabled = kind.disabled = workout.disabled = true;
     out.textContent = "Wird vorbereitet …";
     try {
-      const result = await routerAsk(routerReportPrompt(task, workouts[workout.value]), {task});
+      const result = await routerAsk(routerReportPrompt(task, selected), {task});
       busy = false;
-      remember(task,result);
+      remember(key,result);
     } catch (e) { out.textContent = e.message; busy = button.disabled = false; }
-    finally { kind.disabled = false; }
+    finally { kind.disabled = workout.disabled = false; }
   };
   if (admin) {
-    $("[data-type]").onchange = show;
+    $("[data-type]").onchange = () => {
+      $("[data-results]").replaceChildren();
+      show();
+    };
     $("details").ontoggle = async () => {
       if (!$("details").open || $("[data-a]").length) return;
       try {
@@ -122,9 +141,10 @@ function routerShowReports() {
       const pair = [$("[data-a]").value, $("[data-b]").value];
       const task = $("[data-type]").value;
       if (!pair[0] || !pair[1] || pair[0] === pair[1]) { results.textContent = "Zwei verschiedene Modelle auswählen."; return; }
+      const selected = workouts[workout.value];
       let prompt;
       const dates = task === "plan" && getPrimaryGoal() ? computePlanningWindow(getPrimaryGoal().id) : [];
-      try { prompt = routerReportPrompt(task, workouts[workout.value]); }
+      try { prompt = routerReportPrompt(task, selected); }
       catch (e) { results.textContent = e.message; return; }
       $("[data-compare]").disabled = true;
       results.replaceChildren();
@@ -137,7 +157,8 @@ function routerShowReports() {
           const d = await routerAsk(prompt, {task, compare, json: task === "plan"});
           const answer = document.createElement("div");
           answer.className = "or-answer";
-          answer.textContent = d.text;
+          answer.textContent = task === "deep" && CoachEvidence.conflicts(selected, d.text)
+            ? "Antwort wegen widersprüchlicher Trainingsdaten ausgeblendet." : d.text;
           if (task === "plan") {
             try {
               const report = {};
@@ -175,7 +196,7 @@ function routerShowReports() {
   $("[data-close]").onclick = () => dialog.close();
   dialog.onclose = () => { clearTimeout(timer); dialog.remove(); };
   dialog.showModal();
-  kind.value = Object.keys(history).find(k => history[k]?.pending) || "week";
+  kind.value = Object.keys(ROUTER_REPORTS).find(k => k !== "deep" && history[k]?.pending) || "week";
   kind.onchange();
 }
 

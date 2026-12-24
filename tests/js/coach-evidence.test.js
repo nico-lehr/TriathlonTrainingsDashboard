@@ -144,3 +144,123 @@ test("Schwimmen nur bei einheitlichem Stil, keine Entkopplung aus Bahnen",()=>{
   lengths[1].stroke_type="Brust";
   assert.doesNotMatch(c.compact(w),/SWOLF|Entkopplung/);
 });
+
+function easyRun() {
+  const {app,c} = setup();
+  app.window = {};
+  app.getPrimaryGoal = () => null;
+  app.renderWorkoutAnalysisBlock = () => {};
+  app.comparisonGroupLabel = w => w.sport;
+  for (const f of ["analytics/workout-profile","analytics/metric-insights","data/lessons-learned",
+    "ai/prompts","ai/ollama","ai/claude","ai/openrouter","ai/provider","ai/coach-chat","components/router-reports"]) {
+    vm.runInContext(fs.readFileSync(path.join(__dirname,"../../js/"+f+".js"),"utf8"),app,{filename:f});
+  }
+  Object.assign(app.athleteProfile, {ftpWatts:250, swimCss:"1:55", maxHr:190});
+  const w = {sport:"Laufen", sport_raw:"running", file:"easy.fit", _date:at,
+    duration_s:1800, duration_min:1800/60, distance_km:3.5, avg_hr:136, avg_power_w:220,
+    pace_min_per_km:"8:34", hr_zones:{lows:[105,130,151,167,180]},
+    laps:[lap("warmup",600,1000,120),lap("interval",900,2000,146,{max_hr:158,power:225,cad:160}),
+      lap("cooldown",300,500,130)]};
+  const p = {date:app.localDateStr(at),sport:"Laufen",intensity:"leicht",
+    steps:[{type:"interval",duration_min:900/60,target:{kind:"hr_zone",zone:2}}]};
+  app.plannedWorkouts.push(p);
+  app.ALL.push(w);
+  app.DATA = app.ALL;
+  return {app,c,w,p};
+}
+
+test("Lauf 7:30, 225 Watt, 146/158 bpm: Abschnittsmittel zählt, keine Rad-FTP in Analyse, Detail oder Anhang",()=>{
+  const {app,c,w} = easyRun();
+  const ride = {...steady("Rad"),_date:new Date(+at+86400000),title:"FTP-Test 250 W"};
+  app.ALL.push(ride);
+  for (const text of [app.buildWorkoutAnalysisPrompt(w,[ride]),app.routerReportPrompt("deep",w),app.chatWorkoutDetail(w)]) {
+    assert.match(text,/Lauf-Schwelle 4:00/);
+    assert.match(text,/BELASTUNG .*7:30 min\/km.*Laufleistung Ø 225 W.*Ø HF 146/);
+    assert.match(text,/HF Z2 erreicht \(Ø 146 bpm, Ziel 130–150 bpm\)/);
+    assert.match(text,/146\/158/);
+    assert.match(text,/1\/1 messbare Abschnittsmittel im Zielbereich/);
+    assert.doesNotMatch(text,/FTP|250 W|CSS|härter als geplant|Pulsspitze mehr/);
+  }
+  assert.equal(c.conflicts(w,"Das Ziel wurde nicht erreicht, weil die Pulsspitze bei 158 bpm lag."),true);
+  assert.equal(c.conflicts(w,"Die Spitze lag bei 158 bpm. Im Mittel lagst du in Zone 2."),false);
+  assert.equal(c.conflicts(w,"Dein Kraftplan passt zum Lauf."),false);
+  assert.equal(c.conflicts(ride,"Die Radleistung lag bei 90 % der FTP."),false);
+  assert.match(app.buildWorkoutAnalysisPrompt(ride,[]),/Rad-FTP 250 W/);
+  assert.doesNotMatch(app.buildWorkoutAnalysisPrompt(ride,[]),/Lauf-Schwelle|CSS/);
+});
+
+test("Zielprüfung und Anzeige nutzen dieselben früheren Laufzonen, keine Radzonen oder späteren Tests",()=>{
+  const {app,c,w,p} = easyRun();
+  const zones = w.hr_zones;
+  delete w.hr_zones;
+  app.ALL.push({...steady(),file:"older",_date:new Date(+at-2*86400000),hr_zones:zones},
+    {...steady("Rad"),_date:new Date(+at-86400000),hr_zones:{lows:[90,110,130,150,170]}},
+    {...steady(),file:"later",_date:new Date(+at+86400000),hr_zones:{lows:[95,115,135,160,175]}});
+  assert.match(c.report(w),/HF Z2 erreicht/);
+  assert.match(app.workoutMetricInsightLines(w).join(" "),/Ø 146 bpm · Zone 2/);
+  const outside = {...w,laps:w.laps.map(l=>({...l,hr:151}))};
+  assert.match(c.report(outside),/HF Z2 außerhalb/);
+  app.ALL.splice(1,1);
+  delete app.athleteProfile.maxHr;
+  assert.match(c.report(w),/HF Z2 offen/);
+  p.steps[0].target.kind="power_zone";
+  assert.doesNotMatch(c.report(w),/Watt Z|messbare Abschnittsmittel/);
+});
+
+test("Anbieterwechsel: Fehler in Fließtext oder Lern-JSON abfangen, valide Antworten übernehmen",async ()=>{
+  const {app,w} = easyRun();
+  const responses = [
+    "225 W entsprechen 90 % deiner FTP von 250 W.",
+    'Gut gelaufen.\nLESSONS_JSON: {"erkenntnisse":["90 % FTP"],"learnings":[{"urteil":"neu","aussage":"Falsch"}]}',
+    "Die Zielprüfung schlug wegen der Pulsspitze fehl.",
+    "Dein mittlerer Puls von 146 bpm liegt im Zielbereich."
+  ];
+  const paths = [];
+  app.apiCall = async (path,method,body) => {
+    paths.push(path);
+    assert.doesNotMatch(body.prompt,/FTP|250 W|CSS/);
+    assert.equal(body.prompt.includes("Prüfe erneut für Laufen"), paths.length > 1);
+    const text=responses.shift();
+    return {data:{text,response:text}};
+  };
+  vm.runInContext('lessonsStore.learnings=[{sport:"Laufen",aussage:"90 % FTP",belege:[]}]',app);
+  for (const status of [{router:{available:true}},{available:true},{available:false},{router:{available:true}}]) {
+    vm.runInContext("claudeStatus = " + JSON.stringify(status),app);
+    await app.generateWorkoutAnalysis(w.file);
+    const entry = vm.runInContext('workoutAnalysisCache["easy.fit"]',app);
+    assert.equal(entry.error,null);
+    assert.doesNotMatch(entry.analysis,/FTP/);
+    if (responses.length) {
+      assert.match(entry.analysis,/Lokale Auswertung/);
+      assert.match(entry.analysis,/HF Z2 erreicht/);
+      assert.equal(app.getLessonSession(w.file),null);
+    } else assert.match(entry.analysis,/Dein mittlerer Puls/);
+  }
+  assert.deepEqual(paths,["ai/openrouter/chat","ai/claude/chat","ai/chat","ai/openrouter/chat"]);
+});
+
+test("Getrennte Schwellen auch bei Dauerlauf, Schwimmen und fehlender Pulskurve",()=>{
+  const {app,c,w} = easyRun();
+  const continuous = {...steady(),avg_power_w:225,normalized_power_w:235};
+  const text = app.buildWorkoutAnalysisPrompt(continuous,[]);
+  assert.match(text,/Laufleistung Ø 225 W/);
+  assert.doesNotMatch(text,/FTP|CSS|NP 235/);
+  const swim = {...steady("Schwimmen"), pace_min_per_km:null, pace_min_per_100m:"1:54"};
+  const pool = app.buildWorkoutAnalysisPrompt(swim,[]);
+  assert.match(pool,/CSS 1:55/);
+  assert.doesNotMatch(pool,/FTP|Lauf-Schwelle/);
+  assert.equal(c.conflicts(swim,"Die Pace liegt nahe deiner CSS."),false);
+  assert.equal(c.conflicts(w,"Du läufst mit 90 % deiner Schwellenleistung."),true);
+  assert.equal(c.conflicts(w,"Die CSS liegt bei 1:55."),true);
+  w.stream = {t:[0,1],hr:[null,null]};
+  assert.doesNotMatch(app.workoutMetricInsightLines(w).join(" "),/Zeit: Z2 100 %/);
+});
+
+test("Alte fehlerhafte Auswertung bleibt gespeichert und fließt nicht als Erkenntnis ein",()=>{
+  const {app,w} = easyRun();
+  vm.runInContext('workoutAnalysisCache["easy.fit"]={analysis:"Das waren 90 % der FTP."}',app);
+  vm.runInContext('lessonsStore.sessions["easy.fit"]={file:"easy.fit",sport:"Laufen",ai:{erkenntnisse:["Zu hart"]},facts:["Lockerer Lauf"]}',app);
+  assert.equal(app.getLessonSession(w.file).ai,null);
+  assert.doesNotMatch(app.lessonsForComparable([w]).join(" "),/Zu hart/);
+  assert.equal(vm.runInContext('lessonsStore.sessions["easy.fit"].ai.erkenntnisse[0]',app),"Zu hart");
+});

@@ -552,7 +552,7 @@ async function replanFromCoachNote(note, startDate = null) {
 
 // Version des Auswertungs-Kontexts: ältere Auswertungen (ohne Zeitlinie,
 // Körperwerte, "seitdem absolviert") bekommen in der Ansicht einen Hinweis.
-const WORKOUT_ANALYSIS_CTX = 9; // 9: Abschnittsziele, Erholung, Effizienz und Vorbelastung
+const WORKOUT_ANALYSIS_CTX = 10; // Sportartspezifische Schwellen und Zielprüfung nach Abschnittsmittel
 
 function workoutAnalysisCtxNeeded(w) {
   return WORKOUT_ANALYSIS_CTX;
@@ -564,7 +564,7 @@ function workoutsBefore(w, all) {
 
 async function generateWorkoutAnalysis(file) {
   const w = ALL.find(x => x.file === file);
-  if (!w) return;
+  if (!w || workoutAnalysisCache[file]?.loading) return;
   // Nur Einheiten VOR dieser vergleichen - spätere (z. B. ein CSS-Test am
   // Tag danach) stehen getrennt als "seitdem absolviert" im Kontext.
   const comparable = findComparableWorkouts(w, workoutsBefore(w, ALL));
@@ -577,10 +577,19 @@ async function generateWorkoutAnalysis(file) {
   try {
     // Lessons Learned (js/data/lessons-learned.js): Erkenntnis-Buch mitgeben,
     // die JSON-Schlusszeile der Antwort ins Buch übernehmen und abtrennen.
-    const prompt = buildWorkoutAnalysisPrompt(w, comparable) + (typeof lessonsPromptAddon === "function" ? lessonsPromptAddon(w) : "");
+    // Nach einer verworfenen Antwort darf „Neu auswerten“ nicht wieder
+    // dieselbe Antwort aus dem Tagescache liefern. Kein automatischer Versuch.
+    const retry = workoutAnalysisCache[file]?.local
+      ? "\nPrüfe erneut für " + w.sport + ". Zitiere die berechneten Abschnittsmittel und ihre Zielprüfung. Verwende nur die für diese Sportart angegebenen Schwellen. Lass unbelegte Aussagen weg."
+      : "";
+    const prompt = buildWorkoutAnalysisPrompt(w, comparable) + retry + (typeof lessonsPromptAddon === "function" ? lessonsPromptAddon(w) : "");
     const raw = await callAiText(prompt, { task: "analysis" });
-    const text = typeof recordLessonsFromAnalysis === "function" ? recordLessonsFromAnalysis(w, raw) : raw;
-    workoutAnalysisCache[file] = { analysis: text, analysisAt: new Date().toISOString(), loading: false, error: null, ctx: WORKOUT_ANALYSIS_CTX };
+    const local = CoachEvidence.conflicts(w, raw);
+    // Vor dem Speichern der Erkenntnisse auch die JSON-Schlusszeile prüfen.
+    const text = local ? CoachEvidence.localSummary(w)
+      : typeof recordLessonsFromAnalysis === "function" ? recordLessonsFromAnalysis(w, raw) : raw;
+    workoutAnalysisCache[file] = { analysis: text, analysisAt: new Date().toISOString(), loading: false,
+      error: null, ctx: WORKOUT_ANALYSIS_CTX, local };
   } catch (e) {
     workoutAnalysisCache[file] = { ...(workoutAnalysisCache[file] || {}), loading: false, error: describeAiError(e, "analysis") };
   } finally {

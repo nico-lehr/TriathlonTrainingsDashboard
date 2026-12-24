@@ -18,7 +18,8 @@ const ZONE_LABELS = ["Z1 Recovery", "Z2 Grundlage", "Z3 Tempo", "Z4 Schwelle", "
 //   1. Zonen, die die Uhr in der Trainingsdatei mitschreibt (w.hr_zones aus
 //      parse_fit.py, FIT "time_in_zone") - für die Einheit selbst, sonst die
 //      neueste Einheit derselben Sportart (Garmin kann je Sportart eigene
-//      Zonen haben), sonst irgendeine.
+//      Zonen haben). Bei der Auswertung zählen nur gleichartige, bereits
+//      absolvierte Einheiten. Für allgemeine Übersichten gilt die neueste Tabelle.
 //   2. Ohne Garmin-Zonen: Garmins Standard, % der maximalen Herzfrequenz
 //      (Zone 1 ab 50 %, Zone 2 ab 60 %, Zone 3 ab 70 %, Zone 4 ab 80 %,
 //      Zone 5 ab 90 %).
@@ -47,10 +48,11 @@ function hrZoneTable(sport, opts = {}) {
   const time = x => (x._date ? x._date.getTime() : Date.parse(x.date) || 0);
   for (const x of list) {
     if (!x || !hrZonesValid(x.hr_zones)) continue;
+    if (w && time(w) && time(x) > time(w)) continue;
     if (!any || time(x) > time(any)) any = x;
     if (grp && hrZoneSportGroup(x.sport) === grp && (!same || time(x) > time(same))) same = x;
   }
-  const best = same || any;
+  const best = same || (w && grp ? null : any);
   if (best) return fromGarmin(best.hr_zones);
   const profile = opts.profile || (typeof athleteProfile !== "undefined" ? athleteProfile : null) || {};
   const max = Number(profile.maxHr);
@@ -72,7 +74,7 @@ function hrZoneOf(hr, lows) {
 // Minuten je Zone [Zone 0 … Zone 5] einer Einheit, oder null.
 // Vorrang: Zeiten der Uhr (wenn die Zonen dieselben sind), sonst die
 // Pulskurve (ohne Pausen), sonst der Ø-Puls für die ganze Dauer.
-function hrZoneMinutes(w, lows) {
+function hrZoneMinutes(w, lows, { allowEstimate = true } = {}) {
   if (!w || !lows) return null;
   const z = w.hr_zones;
   if (hrZonesValid(z) && Array.isArray(z.time_s) && z.time_s.length >= 6
@@ -98,7 +100,7 @@ function hrZoneMinutes(w, lows) {
     }
   }
   if (total >= 5) return out;
-  if (w.avg_hr && w.duration_min) {
+  if (allowEstimate && w.avg_hr && w.duration_min) {
     const b = [0, 0, 0, 0, 0, 0];
     b[hrZoneOf(Number(w.avg_hr), lows)] = Number(w.duration_min);
     return b;

@@ -318,7 +318,7 @@ function ctxLapsLine(w, max = 16) {
     const parts = [`R${l.n}${CTX_LAP_DE[l.intensity] ? " " + CTX_LAP_DE[l.intensity] : ""}`, clock(l.dur_s || 0)];
     if (l.dist_m) parts.push(l.dist_m >= 1000 ? `${fmtNum(l.dist_m / 1000, 2)} km` : `${Math.round(l.dist_m)} m`);
     const p = pace(l.speed); if (p) parts.push(p);
-    if (l.power) parts.push(`${Math.round(l.power)} W`);
+    if (l.power) parts.push(`${sport === "Laufen" ? "Laufleistung " : ""}${Math.round(l.power)} W`);
     if (l.hr) parts.push(`${Math.round(l.hr)} bpm`);
     return parts.join(" ");
   });

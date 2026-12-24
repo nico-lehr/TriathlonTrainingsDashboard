@@ -209,7 +209,24 @@ function refreshLessonFacts(all = lessonsAll(), todayKey = lessonsToday()) {
   return changed;
 }
 
-function getLessonSession(file) { return lessonsStore.sessions[file] || null; }
+// Ältere Auswertungen bleiben gespeichert. Fachfremde Aussagen dürfen nicht
+// als persönliche Erfahrung in künftige Auswertungen und Pläne einfließen.
+function checkedLessonSession(session) {
+  if (!session?.ai || typeof CoachEvidence === "undefined") return session;
+  const cached = typeof workoutAnalysisCache !== "undefined" ? workoutAnalysisCache[session.file] : null;
+  if (cached?.local || CoachEvidence.foreignThreshold(session.sport, cached?.analysis)
+      || CoachEvidence.foreignThreshold(session.sport, JSON.stringify(session.ai))) {
+    return { ...session, ai: null, updates: [] };
+  }
+  return session;
+}
+
+function getLessonSession(file) { return checkedLessonSession(lessonsStore.sessions[file]) || null; }
+
+function relevantLearning(l, sport) {
+  if (typeof CoachEvidence === "undefined") return true;
+  return !CoachEvidence.foreignThreshold(sport || l.sport, [l.thema, l.aussage, l.pruefen].join(" "));
+}
 
 // Für andere Bausteine: eigene Fakten zu einer Einheit ablegen.
 function addLessonFacts(file, lines, source = "extra") {
@@ -252,6 +269,7 @@ const LEARNING_STATUS_TEXT = {
 
 function learningsFor(sport, { includeInactive = false } = {}) {
   return lessonsStore.learnings
+    .filter(l => relevantLearning(l, sport))
     .map(l => ({ l, s: learningState(l) }))
     .filter(x => includeInactive || (x.s.status !== "verworfen" && x.s.status !== "veraltet"))
     .filter(x => !sport || x.l.sport === sport || x.l.sport === LESSONS_SPORTS_ALL)
@@ -447,6 +465,7 @@ function learningLine(x) {
 }
 
 function sessionLessonLine(s) {
+  s = checkedLessonSession(s);
   const bits = [];
   if (s.ai && s.ai.erkenntnisse && s.ai.erkenntnisse.length) bits.push(s.ai.erkenntnisse.join(" "));
   else if (s.facts && s.facts.length) bits.push(s.facts.slice(0, 2).join(" "));
@@ -460,7 +479,7 @@ function lessonsOpenQuestions({ sport = null, max = 4, todayKey = lessonsToday()
   const out = [];
   learningsFor(sport).filter(x => (x.s.status === "vermutung" || x.s.status === "wackelt") && x.l.pruefen)
     .forEach(x => out.push({ id: x.l.id, text: `${x.l.aussage} → prüfen: ${x.l.pruefen}`, sport: x.l.sport }));
-  Object.values(lessonsStore.sessions)
+  Object.values(lessonsStore.sessions).map(checkedLessonSession)
     .filter(s => s.ai && s.ai.test_idee && s.date && lessonsDaysBetween(s.date, todayKey) <= 30 && (!sport || s.sport === sport))
     .sort((a, b) => b.date.localeCompare(a.date))
     .forEach(s => {

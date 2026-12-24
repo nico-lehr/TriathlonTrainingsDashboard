@@ -4,6 +4,16 @@ Jede Version hat hier einen Abschnitt `## <Versionsnummer>` (genau wie in der
 Datei `VERSION`). Der Text darunter erscheint auf GitHub als Release-Text und
 im Dashboard unter „Was ist neu?“. Neueste Version oben.
 
+## 3.6.2
+
+**Laufanalyse und Pulsziele korrigiert**
+
+- Bei Läufen bewertet der Coach Pace und Herzfrequenz im Hauptteil. Laufwatt werden als Laufleistung ausgewiesen. Die Rad-FTP bleibt dem Radtraining vorbehalten, die CSS dem Schwimmen.
+- Die Zielprüfung verwendet dieselben Pulszonen wie die Messwertanzeige. Für jeden zugeordneten Belastungsabschnitt zählt der Durchschnitt. Die Pulsspitze wird getrennt ausgewiesen. Bei fehlenden Messwerten oder unklarer Zuordnung bleibt die Prüfung offen.
+- Erkennt das Dashboard eine fachfremde Schwelle oder einen Widerspruch bei der Pulsbewertung, zeigt es die lokal berechneten Werte. Die fehlerhafte Antwort wird nicht als neue Erkenntnis übernommen. Das löst keine weitere kostenpflichtige Anfrage aus.
+- Betroffene ältere Auswertungen lassen sich über „Neu auswerten“ aktualisieren. Die OpenRouter-Detailberichte sind jetzt der jeweiligen Einheit zugeordnet.
+- Beim Update von 3.6.0 ist auch die automatische Modellwahl aus 3.6.1 enthalten. Die Einstellungen für OpenRouter und eigene Modellzuordnungen bleiben erhalten.
+
 ## 3.6.1
 
 **Automatische Modellwahl über OpenRouter**
