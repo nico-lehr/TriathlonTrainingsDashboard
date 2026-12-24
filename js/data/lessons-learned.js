@@ -534,11 +534,19 @@ function lessonsAutoCandidates(all = lessonsAll(), todayKey = lessonsToday()) {
     .sort((a, b) => (b._date || 0) - (a._date || 0));
 }
 
-// Wertet neue Trainings nacheinander aus - nur wenn jemand die App benutzt
-// (keine Tokens für einen herumliegenden Tab) und höchstens 3x am Tag.
+// Bei Serverunterstützung nur fertige Ergebnisse holen. Auslösen bei
+// geöffnetem Workout oder nachts auf dem Server. Ältere Server wie bisher.
 async function runLessonsAuto() {
-  if (lessonsAutoBusy || !lessonsStore.auto || typeof generateWorkoutAnalysis !== "function") return;
+  if (lessonsAutoBusy || typeof generateWorkoutAnalysis !== "function") return;
   if (typeof userIsActive === "function" && !userIsActive()) return;
+  if (typeof ensureClaudeStatus === "function") {
+    const status = await ensureClaudeStatus();
+    if (!status || status.analysis_jobs) {
+      if (status && claudeAvailable()) await syncWorkoutAnalyses();
+      return;
+    }
+  }
+  if (!lessonsStore.auto) return;
   const today = lessonsToday();
   if (lessonsStore.autoRuns.day !== today) lessonsStore.autoRuns = { day: today, count: 0 };
   lessonsAutoBusy = true;

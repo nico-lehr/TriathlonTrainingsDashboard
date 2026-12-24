@@ -187,6 +187,7 @@ function openDetail(w) {
   modalOverlay.scrollTop = 0;
   body.scrollTop = 0;
   renderWorkoutDetailCharts(w, body);
+  analyseOnOpen(w);
   const compareBtn = body.querySelector(".wd-compare-btn");
   if (compareBtn) compareBtn.addEventListener("click", () => { if (typeof openComparePicker === "function") openComparePicker(w); });
 }
@@ -702,13 +703,13 @@ function buildWorkoutAnalysisHtml(w) {
   const state = workoutAnalysisCache[w.file] || {};
   const suspect = state.analysis && !state.local && CoachEvidence.conflicts(w, state.analysis);
   const analysis = suspect ? CoachEvidence.localSummary(w) : state.analysis;
-  const btnLabel = state.loading ? "Werte aus …" : (state.analysis ? "Neu auswerten" : "KI-Auswertung starten");
+  const btnLabel = state.pending ? "Auswertung läuft im Hintergrund …" : state.loading ? "Werte aus …" : (state.analysis ? "Neu auswerten" : "KI-Auswertung starten");
   return `
     <div class="wd-analysis" data-file="${encodeURIComponent(w.file)}">
       <div class="wd-analysis-head">
         <h4>KI-Auswertung <span class="wd-analysis-hint">vergleicht mit ähnlichen früheren Einheiten (gleiche Sportart, Distanz/Dauer ±20%) und kennt, was du seitdem trainiert hast</span></h4>
         <div class="wd-analysis-actions">
-          <button type="button" class="chip wd-analysis-btn" ${state.loading ? "disabled" : ""}>${btnLabel}</button>
+          <button type="button" class="chip wd-analysis-btn" ${state.loading || state.pending ? "disabled" : ""}>${btnLabel}</button>
           ${state.analysisAt ? `<span class="goal-rec-date">Stand: ${fmtDateFull(new Date(state.analysisAt))}</span>` : ""}
         </div>
       </div>

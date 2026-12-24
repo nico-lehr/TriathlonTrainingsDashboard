@@ -32,10 +32,17 @@ let workoutAnalysisCache = {};
 // app.js ruft das nach loadUserStore() auf.
 function loadWorkoutAnalysisCache() {
   workoutAnalysisCache = storeGet(WORKOUT_ANALYSIS_KEY) || {};
+  for (const entry of Object.values(workoutAnalysisCache)) {
+    if (entry?.loading) entry.loading = false;
+  }
 }
 
 function saveWorkoutAnalysisCache() {
-  storeSet(WORKOUT_ANALYSIS_KEY, workoutAnalysisCache);
+  const saved = {};
+  for (const [file, entry] of Object.entries(workoutAnalysisCache)) {
+    if (entry?.analysis || entry?.error) saved[file] = { ...entry, loading: false, pending: false };
+  }
+  storeSet(WORKOUT_ANALYSIS_KEY, saved);
 }
 
 // Die Server-Meldungen sind schon verstaendlich ("Ollama ist auf dem
@@ -562,36 +569,100 @@ function workoutsBefore(w, all) {
   return w && w._date ? all.filter(o => !o._date || o._date < w._date) : all;
 }
 
-async function generateWorkoutAnalysis(file) {
-  const w = ALL.find(x => x.file === file);
-  if (!w || workoutAnalysisCache[file]?.loading) return;
-  // Nur Einheiten VOR dieser vergleichen - spätere (z. B. ein CSS-Test am
-  // Tag danach) stehen getrennt als "seitdem absolviert" im Kontext.
+// Ein Klick hat keine Alters- oder Mindestdauergrenze. Mehrfaches Öffnen,
+// ein zweites Gerät und die Nachtverarbeitung teilen sich die Auswertung.
+function analyseOnOpen(w) {
+  if (!w?.file || w.is_summary || !lessonsStore.auto) return;
+  const state = workoutAnalysisCache[w.file];
+  if (state?.pending) return syncWorkoutAnalyses(true);
+  if (state?.loading || state?.retryAfter > Date.now()) return;
+  // Eine alte, eindeutig widersprüchliche Auswertung einmal ersetzen.
+  // Eine bereits lokal korrigierte Antwort löst keine weiteren Kosten aus.
+  if (state?.analysis && (state.local || !CoachEvidence.conflicts(w, state.analysis))) return;
+  return generateWorkoutAnalysis(w.file, { automatic: true });
+}
+
+function workoutAnalysisPrompt(w) {
   const comparable = findComparableWorkouts(w, workoutsBefore(w, ALL));
-  // Seit 3.3.0 (Lessons Learned) wird JEDES Training ausgewertet, auch mit
-  // weniger als 3 ähnlichen früheren Einheiten: Der Kontext sagt dann
-  // "Auswertung nur aus dieser Einheit selbst", und die Einheit kann trotzdem
-  // Erkenntnisse bestätigen, anpassen oder ihnen widersprechen.
-  workoutAnalysisCache[file] = { ...(workoutAnalysisCache[file] || {}), loading: true, error: null };
+  const retry = workoutAnalysisCache[w.file]?.local
+    ? "\nPrüfe erneut für " + w.sport + ". Zitiere die berechneten Abschnittsmittel und ihre Zielprüfung. Verwende nur die für diese Sportart angegebenen Schwellen. Lass unbelegte Aussagen weg."
+    : "";
+  return buildWorkoutAnalysisPrompt(w, comparable) + retry + (typeof lessonsPromptAddon === "function" ? lessonsPromptAddon(w) : "");
+}
+
+// Einheitliche Prüfung vor der Übernahme ins Erkenntnisbuch, auch nach der Nacht.
+function acceptWorkoutAnalysis(w, raw, stamp) {
+  if (!raw?.trim()) throw new Error("Keine vollständige Auswertung erhalten.");
+  const local = CoachEvidence.conflicts(w, raw);
+  const text = local ? CoachEvidence.localSummary(w)
+    : typeof recordLessonsFromAnalysis === "function" ? recordLessonsFromAnalysis(w, raw) : raw;
+  workoutAnalysisCache[w.file] = { analysis: text, analysisAt: new Date(stamp || Date.now()).toISOString(),
+    loading: false, error: null, ctx: WORKOUT_ANALYSIS_CTX, local };
+}
+
+let analysisPoll, analysisSyncing = false, analysisLastSync = 0;
+function scheduleAnalysisPoll() {
+  clearTimeout(analysisPoll);
+  if (Object.values(workoutAnalysisCache).some(v => v?.pending)) {
+    analysisPoll = setTimeout(() => syncWorkoutAnalyses(true), 30000);
+  }
+}
+
+// Abholen ist kostenlos und verlängert nicht die 48-Stunden-Frist des Kontos.
+async function syncWorkoutAnalyses(force = false) {
+  if (analysisSyncing || (!force && Date.now() - analysisLastSync < 60000)) return;
+  if (typeof userIsActive === "function" && !userIsActive()) return;
+  analysisSyncing = true;
+  analysisLastSync = Date.now();
+  try {
+    const { data } = await apiCall("ai/analysis");
+    const results = new Map(data.map(item => [item.file, item]));
+    let changed = false;
+    for (const w of ALL) {
+      const prev = workoutAnalysisCache[w.file], item = results.get(w.file);
+      if (prev?.loading || (!item && !prev?.pending) || (prev?.analysis && !prev.pending)) continue;
+      if (item?.status === "pending") {
+        workoutAnalysisCache[w.file] = { ...prev, pending: true, error: null };
+      } else if (item?.status === "done") {
+        acceptWorkoutAnalysis(w, item.text, item.stamp);
+        changed = true;
+      } else if (prev?.pending) {
+        workoutAnalysisCache[w.file] = { ...prev, pending: false, error: "Auswertung fehlgeschlagen. Bitte erneut versuchen." };
+      } else continue;
+      renderWorkoutAnalysisBlock(w.file);
+    }
+    if (changed) {
+      saveWorkoutAnalysisCache();
+      if (typeof renderLessonsCard === "function") renderLessonsCard();
+    }
+  } catch (e) { console.warn("Auswertungen konnten nicht abgerufen werden.", e); }
+  finally { analysisSyncing = false; scheduleAnalysisPoll(); }
+}
+if (typeof onUserBack === "function") onUserBack(() => {
+  if (claudeStatus?.analysis_jobs && claudeAvailable()) syncWorkoutAnalyses(true);
+});
+
+async function generateWorkoutAnalysis(file, { automatic = false } = {}) {
+  const w = ALL.find(x => x.file === file);
+  const prev = workoutAnalysisCache[file];
+  if (!w || w.is_summary || prev?.loading || prev?.pending) return;
+  workoutAnalysisCache[file] = { ...prev, loading: true, error: null };
   renderWorkoutAnalysisBlock(file);
   try {
-    // Lessons Learned (js/data/lessons-learned.js): Erkenntnis-Buch mitgeben,
-    // die JSON-Schlusszeile der Antwort ins Buch übernehmen und abtrennen.
-    // Nach einer verworfenen Antwort darf „Neu auswerten“ nicht wieder
-    // dieselbe Antwort aus dem Tagescache liefern. Kein automatischer Versuch.
-    const retry = workoutAnalysisCache[file]?.local
-      ? "\nPrüfe erneut für " + w.sport + ". Zitiere die berechneten Abschnittsmittel und ihre Zielprüfung. Verwende nur die für diese Sportart angegebenen Schwellen. Lass unbelegte Aussagen weg."
-      : "";
-    const prompt = buildWorkoutAnalysisPrompt(w, comparable) + retry + (typeof lessonsPromptAddon === "function" ? lessonsPromptAddon(w) : "");
-    const raw = await callAiText(prompt, { task: "analysis" });
-    const local = CoachEvidence.conflicts(w, raw);
-    // Vor dem Speichern der Erkenntnisse auch die JSON-Schlusszeile prüfen.
-    const text = local ? CoachEvidence.localSummary(w)
-      : typeof recordLessonsFromAnalysis === "function" ? recordLessonsFromAnalysis(w, raw) : raw;
-    workoutAnalysisCache[file] = { analysis: text, analysisAt: new Date().toISOString(), loading: false,
-      error: null, ctx: WORKOUT_ANALYSIS_CTX, local };
+    const status = await ensureClaudeStatus();
+    const prompt = workoutAnalysisPrompt(w);
+    if (status?.analysis_jobs && claudeAvailable()) {
+      const { data } = await apiCall("ai/analysis", "POST", { file, prompt, refresh: !automatic },
+        { timeoutMs: 370000 });
+      if (data.status === "pending") {
+        workoutAnalysisCache[file] = { ...prev, pending: true, loading: false, error: null };
+        scheduleAnalysisPoll();
+      } else acceptWorkoutAnalysis(w, data.text, data.stamp);
+    } else {
+      acceptWorkoutAnalysis(w, await callAiText(prompt, { task: "analysis" }));
+    }
   } catch (e) {
-    workoutAnalysisCache[file] = { ...(workoutAnalysisCache[file] || {}), loading: false, error: describeAiError(e, "analysis") };
+    workoutAnalysisCache[file] = { ...prev, loading: false, retryAfter: Date.now() + 300000, error: describeAiError(e, "analysis") };
   } finally {
     saveWorkoutAnalysisCache();
     renderWorkoutAnalysisBlock(file);

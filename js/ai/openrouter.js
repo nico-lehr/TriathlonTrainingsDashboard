@@ -8,9 +8,10 @@ function routerActive() {
 }
 
 function routerVisit() {
-  if (!routerActive() || document.visibilityState === "hidden") return;
+  const direct = typeof claudeStatus !== "undefined" && claudeStatus?.analysis_jobs && claudeStatus.available;
+  if ((!routerActive() && !direct) || document.visibilityState === "hidden") return;
   if (routerVisitPending || Date.now() - routerVisitAt < 15 * 60000) return routerVisitPending;
-  routerVisitPending = apiCall("ai/openrouter/visit", "POST", {})
+  routerVisitPending = apiCall(routerActive() ? "ai/openrouter/visit" : "ai/analysis/visit", "POST", {})
     .then(() => { routerVisitAt = Date.now(); })
     .catch(() => {})
     .finally(() => { routerVisitPending = null; });

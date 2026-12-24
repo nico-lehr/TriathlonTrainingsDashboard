@@ -319,3 +319,113 @@ class RouterTest(unittest.TestCase):
         jobs.tick()
         with jobs.ledger() as db:
             self.assertEqual(db.execute("SELECT seen FROM presence").fetchone()[0], seen)
+
+    def seed_runs(self, count=1, auto=True):
+        from .analysis_context import CACHE, LESSONS, PREFIX
+        from .workout_store import workout_from_parsed
+        from .models import Workout
+        with self.factory() as session:
+            session.query(AthleteStore).filter_by(athlete_id=1).delete()
+            session.query(Workout).filter_by(athlete_id=1).delete()
+            for k, v in [(LESSONS, {"auto":auto}), (CACHE, {"done.fit":{"analysis":"liegt vor"}}),
+                         (PREFIX+"athlete_profile_v1", {"ftpWatts":265,"swimCss":"1:50","runThresholdPace":"5:15"}),
+                         (PREFIX+"planned_workouts_v1", [{"date":iso(-1),"sport":"Laufen",
+                           "steps":[{"type":"interval","duration_min":15,"target":{"kind":"hr_zone","zone":2}}]}])]:
+                session.add(AthleteStore(athlete_id=1,key=k,value=v))
+            for n, file in enumerate(["done.fit","old.fit","tiny.fit","summary.fit"]+[f"run{i}.fit" for i in range(count)]):
+                day = date.today()-timedelta(days=6 if file=="old.fit" else 1)
+                w = dict(file=file,date=f"{day.isoformat()}T{n:02d}:00:00",sport="Laufen",sport_raw="running",
+                         is_summary=file=="summary.fit",duration_min=5 if file=="tiny.fit" else 30,
+                         distance_km=4,avg_hr=132,hr_zones={"lows":[100,130,151,167,180]},
+                         laps=[dict(intensity="warmup",dur_s=600,dist_m=1000,hr=110),
+                               dict(intensity="interval",dur_s=900,dist_m=2000,hr=145,max_hr=154,power=225),
+                               dict(intensity="cooldown",dur_s=300,dist_m=500,hr=120)])
+                session.add(workout_from_parsed(1,w,day,"garmin"))
+            session.commit()
+
+    def test_analysis_immediate_idempotent_per_user(self):
+        self.put(shared=True)
+        path = "/api/v1/ai/analysis"
+        def request(key, value):
+            return self.client.post(path,headers=key,json={"file":"one.fit","prompt":value})
+        self.assertEqual(self.client.get(path).status_code,401)
+        self.assertEqual(request(self.admin,"einmal").json["data"]["text"],"Antwort")
+        self.assertEqual(request(self.admin,"anderes Browserfenster").json["data"]["status"],"done")
+        self.assertEqual(self.client.get(path,headers=self.freund).json["data"],[])
+        self.assertEqual(request(self.freund,"zweite Person").status_code,200)
+        self.assertEqual(len([1 for p,*_ in self.calls if p=="chat/completions"]),2)
+        self.assertEqual(self.client.post(path,headers=self.admin,json={"file":"one.fit","prompt":"nochmal","refresh":True}).status_code,200)
+        self.assertEqual(len([1 for p,*_ in self.calls if p=="chat/completions"]),3)
+
+    def test_analysis_night_reuses_running_batch_on_open(self):
+        from . import analysis_jobs as a
+        self.put()
+        self.visit()
+        self.seed_runs()
+        a.tick(scan=True)
+        self.assertEqual([(r["file"],r["status"]) for r in a.recent(1)],[("run0.fit","pending")])
+        jobs.tick()
+        requests = [body for p,body,_ in self.calls if p=="batches"]
+        self.assertEqual(len(requests),1)
+        prompt=requests[0]["requests"][0]["body"]["messages"][0]["content"]
+        self.assertIn("Laufleistung",prompt)
+        self.assertNotIn("FTP",prompt)
+        self.assertNotIn("CSS",prompt)
+        check=self.client.post("/api/v1/ai/analysis",headers=self.admin,json={"file":"run0.fit","prompt":"click"})
+        self.assertEqual(check.json["data"]["status"],"pending")
+        with jobs.ledger() as db:
+            db.execute("UPDATE jobs SET due=0 WHERE state='sent'")
+        jobs.tick()
+        a.tick(scan=True)
+        self.assertEqual(a.recent(1)[0]["text"],"Antwort")
+        self.assertEqual([p for p,_,_ in self.calls if p in ("batches","chat/completions")],["batches"])
+
+    def test_analysis_night_checks_active_opt_in_and_limit(self):
+        from . import analysis_jobs as a
+        self.put()
+        self.seed_runs(auto=False)
+        self.visit()
+        a.tick(scan=True)
+        self.assertFalse(a.recent(1))
+        self.seed_runs(5)
+        with jobs.ledger() as db:
+            db.execute("UPDATE presence SET seen=?",(time.time()-jobs.ACTIVE-1,))
+        a.tick(scan=True)
+        self.assertFalse(a.recent(1))
+        self.visit()
+        a.tick()
+        self.assertFalse(a.recent(1))
+        a.tick(scan=True)
+        a.tick(scan=True)
+        self.assertEqual(len(a.recent(1)),3)
+        self.seed_runs(auto=False)
+        jobs.tick()
+        self.assertFalse(any(p in ("batches","chat/completions") for p,*_ in self.calls))
+
+    def test_analysis_night_respects_batch_setting_and_cost(self):
+        from . import analysis_jobs as a
+        self.put(batch=False)
+        self.seed_runs()
+        self.visit()
+        a.tick(scan=True)
+        self.assertFalse(a.recent(1))
+        self.put(batch=True)
+        models=router.catalog()
+        models[router.GEMINI]["batch"]=[10,20]
+        with patch.object(router,"catalog",return_value=models):
+            a.tick(scan=True)
+        self.assertEqual(a.recent(1)[0]["status"],"done")
+        self.assertTrue(next(body for p,body,_ in self.calls if p=="chat/completions")["provider"]["zdr"])
+
+    def test_analysis_night_claude_without_router(self):
+        from . import analysis_jobs as a
+        self.seed_runs()
+        with patch.object(claude_api,"status",return_value={"available":True}), \
+             patch.object(claude_api,"submit_batch",return_value="demo") as submit, \
+             patch.object(claude_api,"batch_result",return_value={"status":"done","text":"Fazit"}):
+            self.assertEqual(self.client.post("/api/v1/ai/analysis/visit",headers=self.admin).status_code,200)
+            a.tick(scan=True)
+            a.tick()
+            self.assertEqual(submit.call_count,1)
+            self.assertIn("Laufleistung",submit.call_args.args[0])
+            self.assertEqual(a.recent(1)[0]["text"],"Fazit")

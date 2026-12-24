@@ -106,7 +106,8 @@ function renderLessonsCard() {
     }).join("")}</ul>` : ""}
     ${inactive.length ? `<details class="ll-more"${lessonsUi.showInactive ? " open" : ""} data-ll-inactive><summary>Verworfene und veraltete Erkenntnisse (${inactive.length})</summary><ul class="ll-items">${inactive.map(lessonLearningHtml).join("")}</ul></details>` : ""}
     <div class="ll-foot">
-      <label class="ll-auto"><input type="checkbox" id="ll-auto"${lessonsStore.auto ? " checked" : ""}> Nach jedem Training automatisch auswerten</label>
+      <label class="ll-auto"><input type="checkbox" id="ll-auto"${lessonsStore.auto ? " checked" : ""}> Trainings beim Öffnen automatisch auswerten</label>
+      <p class="ll-hint">Bei aktiven Konten holt der Server nachts bis zu drei fehlende Auswertungen nach. Er nutzt günstige Sammelaufträge, soweit verfügbar und freigegeben.</p>
       <button type="button" class="chip" id="ll-download">Als Datei herunterladen</button>
     </div>`;
 }

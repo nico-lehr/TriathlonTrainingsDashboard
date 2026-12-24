@@ -32,6 +32,9 @@ def ledger():
     try:
         db.execute("""CREATE TABLE IF NOT EXISTS presence (
             owner INTEGER PRIMARY KEY, seen REAL, version INTEGER)""")
+        db.execute("""CREATE TABLE IF NOT EXISTS analyses (
+            owner INTEGER, file TEXT, stamp REAL, night TEXT, state TEXT, provider TEXT,
+            ticket TEXT, answer TEXT, PRIMARY KEY(owner, file))""")
         db.execute("""CREATE TABLE IF NOT EXISTS jobs (
             id TEXT PRIMARY KEY, owner INTEGER, stamp REAL, month TEXT, revision TEXT,
             sig TEXT, kind TEXT, model TEXT, state TEXT, due REAL, remote TEXT,
@@ -53,16 +56,23 @@ def visit(owner):
         db.execute("INSERT OR REPLACE INTO presence VALUES(?,?,?)", (owner, time.time(), version))
 
 
-def access(owner, cfg):
+def active_admin(owner):
     with ledger() as db:
         row = db.execute("SELECT * FROM presence WHERE owner=?", (owner,)).fetchone()
     if not row or not 0 <= time.time() - row["seen"] < ACTIVE:
         raise router.Problem("Bitte das Dashboard erneut öffnen.", 409)
     with get_session() as session:
         admin = auth.is_admin(session, owner)
-        if (not router.allowed(cfg, admin) or row["version"] != auth.login_version(session, owner)
+        if (row["version"] != auth.login_version(session, owner)
                 or not session.query(AthleteLogin).filter_by(athlete_id=owner).first()):
-            raise router.Problem("OpenRouter ist nicht freigegeben.", 403)
+            raise router.Problem("Sitzung abgelaufen.", 403)
+    return admin
+
+
+def access(owner, cfg):
+    admin = active_admin(owner)
+    if not router.allowed(cfg, admin):
+        raise router.Problem("OpenRouter ist nicht freigegeben.", 403)
     return admin
 
 
@@ -148,7 +158,7 @@ def get(owner, jid):
     return job_result(row)
 
 
-def start(owner, cfg, data, admin):
+def start(owner, cfg, data, admin, *, nightly_file=None):
     task = data.get("task")
     prompt = data.get("prompt")
     schema = data.get("schema")
@@ -171,6 +181,14 @@ def start(owner, cfg, data, admin):
         choices, batch = router.routes(cfg, models, kind, task)
     if not choices:
         raise router.Problem("Kein passendes Modell verfügbar. Anbieter und ZDR prüfen.", 409)
+    if nightly_file and task == "analysis" and cfg["batch"]:
+        # No assumption of a time-of-day discount. Keep the chosen model,
+        # only switching transport if neither input nor output costs more.
+        meta = models[choices[0]]
+        direct = router.direct_rates(meta, cfg["providers"])
+        offer = meta.get("batch")
+        if offer and all(a <= b for a, b in zip(offer, direct)) and sum(offer) < sum(direct):
+            batch, choices = True, choices[:1]
     snapshot = None
     now = time.time()
     due = now
@@ -238,6 +256,9 @@ def start(owner, cfg, data, admin):
                    (jid, owner, now, month_key(), cfg["revision"], sig, task, model,
                     "queued" if batch else "sending", due,
                     json.dumps([body, rates, price]) if batch else None, snapshot, 0 if batch else price))
+        if nightly_file and batch:
+            db.execute("UPDATE analyses SET ticket=? WHERE owner=? AND file=? AND state='pending'",
+                       (jid, owner, nightly_file))
     if batch:
         wake.set()
         return dict(id=jid, status="pending", model=model)
@@ -322,6 +343,11 @@ def process(row, cfg):
             first, stamp = json.loads(row["snapshot"])
             left = (date.fromisoformat(first) - date.today()).days
             if not 2 <= left <= 5 or plan_state(owner, first)[1] != stamp:
+                fail(jid)
+                return
+        if row["kind"] == "analysis":
+            from .analysis_jobs import still_needed
+            if not still_needed(owner, jid):
                 fail(jid)
                 return
         body, rates, amount = json.loads(row["payload"])

@@ -5,3 +5,4 @@ python-dotenv==1.0.0
 waitress==3.0.2
 anthropic>=2.6,<3  # Claude API (Einstellungen -> KI); optional - ohne Paket bleibt nur Ollama
 cryptography>=41  # Mitteilungen aufs Handy (Web Push, backend/web_push.py); optional
+quickjs-ng==0.18.0.2 ; python_version >= "3.10" and platform_machine != "armv7l"  # Identische Trainingsauswertung nachts ohne Browser

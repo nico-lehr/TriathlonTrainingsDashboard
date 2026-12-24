@@ -95,6 +95,7 @@ def _status(admin):
     from .usage import claude_calls_today
     from . import openrouter
     st = claude_api.status(admin)
+    st["analysis_jobs"] = True
     st["router"] = openrouter.public(admin)
     st["quota"] = {"limit": 0 if admin else st["daily_limit"],
                    "used": claude_calls_today(get_current_athlete_id()), "exempt": bool(admin)}
@@ -119,6 +120,30 @@ def _take_quota():
 @api_bp.route("/ai/claude", methods=["GET"])
 def get_claude():
     return response_success(_status(_is_admin()))
+
+
+@api_bp.route("/ai/analysis/visit", methods=["POST"])
+@api_bp.route("/ai/analysis", methods=["GET", "POST"])
+def workout_analysis():
+    from . import analysis_jobs, openrouter, router_jobs
+    owner, admin = get_current_athlete_id(), _is_admin()
+    try:
+        if request.path.endswith("/visit"):
+            analysis_jobs.provider(admin, openrouter.config())
+            router_jobs.visit(owner)
+            return response_success({"active": True})
+        if request.method == "GET":
+            return response_success(analysis_jobs.recent(owner))
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict):
+            return response_error("Die Anfrage fehlt.", "VALIDATION_ERROR", 400)
+        reply = analysis_jobs.start(owner, admin, data.get("file"), data.get("prompt"),
+                                    refresh=data.get("refresh") is True)
+        return response_success(reply)
+    except openrouter.Problem as exc:
+        return response_error(str(exc), "analysis_error", exc.status)
+    except claude_api.ClaudeError as exc:
+        return _claude_error(exc)
 
 
 @api_bp.route("/ai/claude", methods=["PUT"])

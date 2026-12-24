@@ -264,3 +264,86 @@ test("Alte fehlerhafte Auswertung bleibt gespeichert und fließt nicht als Erken
   assert.doesNotMatch(app.lessonsForComparable([w]).join(" "),/Zu hart/);
   assert.equal(vm.runInContext('lessonsStore.sessions["easy.fit"].ai.erkenntnisse[0]',app),"Zu hart");
 });
+
+test("Öffnen startet sofort, auch bei älteren oder kurzen Einheiten, parallel nur einmal",async ()=>{
+  const {app,w} = easyRun();
+  app.clearTimeout=clearTimeout;
+  app.setTimeout=setTimeout;
+  vm.runInContext('claudeStatus={analysis_jobs:true,router:{available:true}}',app);
+  const calls=[];
+  app.apiCall = async (path,method,body) => {
+    calls.push({path,method,body});
+    return {data:{status:"done",text:"Der Puls liegt im Zielbereich."}};
+  };
+  w.duration_min=6;
+  vm.runInContext("lessonsStore.auto=false",app);
+  await app.analyseOnOpen(w);
+  vm.runInContext("lessonsStore.auto=true",app);
+  await app.analyseOnOpen({...w,is_summary:true});
+  assert.equal(calls.length,0);
+  await Promise.all([app.analyseOnOpen(w),app.analyseOnOpen(w)]);
+  await app.analyseOnOpen(w);
+  assert.equal(calls.length,1);
+  assert.equal(calls[0].path,"ai/analysis");
+  assert.equal(calls[0].body.refresh,false);
+  assert.equal(calls[0].body.file,w.file);
+  assert.doesNotMatch(calls[0].body.prompt,/FTP|CSS/);
+  await app.generateWorkoutAnalysis(w.file);
+  assert.equal(calls.length,2);
+  assert.equal(calls[1].body.refresh,true);
+});
+
+test("Nachtauftrag beim Öffnen abholen und fachlich prüfen, ohne weitere Modellanfrage",async ()=>{
+  const {app,w} = easyRun();
+  app.clearTimeout=clearTimeout;
+  app.setTimeout=()=>1;
+  vm.runInContext('claudeStatus={analysis_jobs:true,router:{available:true}}',app);
+  const calls=[];
+  app.apiCall = async (path,method,body) => {
+    calls.push(method||"GET");
+    return {data: method==="POST" ? {status:"pending"} :
+      [{file:w.file,status:"done",text:"Das sind 90 % deiner FTP."}]};
+  };
+  await app.analyseOnOpen(w);
+  assert.equal(vm.runInContext('workoutAnalysisCache["easy.fit"].pending',app),true);
+  await app.analyseOnOpen(w);
+  const stored=vm.runInContext('workoutAnalysisCache["easy.fit"]',app);
+  assert.equal(stored.local,true);
+  assert.match(stored.analysis,/HF Z2 erreicht/);
+  assert.deepEqual(calls,["POST","GET"]);
+  assert.equal(app.getLessonSession(w.file),null);
+});
+
+test("Dashboard-Start holt nur Ergebnisse, Fehler beim Öffnen lösen keine Anfrageschleife aus",async ()=>{
+  const {app,w} = easyRun();
+  app.clearTimeout=clearTimeout;
+  app.setTimeout=()=>1;
+  vm.runInContext('claudeStatus={analysis_jobs:true,available:true}',app);
+  const calls=[];
+  app.apiCall = async (path,method) => {
+    calls.push(method||"GET");
+    if (method==="POST") throw new Error("Budget erschöpft");
+    return {data:[]};
+  };
+  await app.runLessonsAuto();
+  assert.deepEqual(calls,["GET"]);
+  await app.analyseOnOpen(w);
+  await app.analyseOnOpen(w);
+  assert.deepEqual(calls,["GET","POST"]);
+  assert.match(vm.runInContext('workoutAnalysisCache["easy.fit"].error',app),/Budget/);
+});
+
+test("Alte Rad-FTP im Laufbericht beim ersten Öffnen ersetzen, lokale Korrektur behalten",async ()=>{
+  const {app,w} = easyRun();
+  vm.runInContext('claudeStatus={analysis_jobs:true,router:{available:true}}; workoutAnalysisCache["easy.fit"]={analysis:"90 % der FTP."}',app);
+  let calls=0;
+  app.apiCall=async (path,method,body)=>{
+    calls++;
+    assert.equal(body.refresh,false);
+    return {data:{status:"done",text:"90 % der FTP."}};
+  };
+  await app.analyseOnOpen(w);
+  await app.analyseOnOpen(w);
+  assert.equal(calls,1);
+  assert.equal(vm.runInContext('workoutAnalysisCache["easy.fit"].local',app),true);
+});

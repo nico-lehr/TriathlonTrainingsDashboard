@@ -455,6 +455,7 @@ function renderCalendarDay() {
         if (compareBtn) compareBtn.addEventListener("click", () => { if (typeof openComparePicker === "function") openComparePicker(w); });
         item.dataset.rendered = "1";
       }
+      if (opening) analyseOnOpen(w);
     });
   });
 }

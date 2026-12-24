@@ -4,6 +4,16 @@ Jede Version hat hier einen Abschnitt `## <Versionsnummer>` (genau wie in der
 Datei `VERSION`). Der Text darunter erscheint auf GitHub als Release-Text und
 im Dashboard unter „Was ist neu?“. Neueste Version oben.
 
+## 3.6.3
+
+**Automatische Trainingsauswertung beim Öffnen und über Nacht**
+
+- Beim Öffnen eines Workouts startet die fehlende KI-Auswertung sofort, auch im Tageskalender und bei kurzen oder älteren Einheiten. Vorhandene Ergebnisse erscheinen direkt. „Neu auswerten“ bleibt verfügbar.
+- Bei Konten mit einem Besuch in den letzten 48 Stunden holt der Server zwischen 2 und 6 Uhr bis zu drei fehlende Analysen pro Nacht nach. Dafür berücksichtigt er Trainings ab zehn Minuten von heute und den drei vorangegangenen Kalendertagen. Die App darf geschlossen bleiben.
+- OpenRouter verwendet bei aktivierten Hintergrundaufträgen einen günstigeren Sammelauftrag für das ausgewählte Modell, wenn möglich. Sonst gelten die regulären Preise für Sofortanfragen ohne Inhaltsspeicherung. Claude direkt nutzt nachts Sammelaufträge. Laufende Aufträge werden beim Öffnen übernommen.
+- Die Automatik lässt sich in „Lessons Learned“ ausschalten. Für die Nachtverarbeitung benötigt der Server Python ab 3.10 mit QuickJS. Das Update installiert die Bibliothek unter anderem auf dem Raspberry Pi mit 64-Bit-System.
+- Seit 3.6.0 sind außerdem die neue Modellwahl und die Korrektur der Laufanalyse enthalten. Die Rad-FTP bleibt dem Radtraining vorbehalten. Für Pulsziele zählt der Mittelwert des jeweiligen Belastungsabschnitts, die Spitze wird getrennt ausgewiesen.
+
 ## 3.6.2
 
 **Laufanalyse und Pulsziele korrigiert**
