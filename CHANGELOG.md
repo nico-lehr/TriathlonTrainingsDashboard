@@ -4,6 +4,13 @@ Jede Version hat hier einen Abschnitt `## <Versionsnummer>` (genau wie in der
 Datei `VERSION`). Der Text darunter erscheint auf GitHub als Release-Text und
 im Dashboard unter „Was ist neu?“. Neueste Version oben.
 
+## 3.6.4
+
+**„Deine Woche“ beginnt heute**
+
+- Die Startseite zeigt den heutigen Tag und die restlichen Tage bis Sonntag. Um Mitternacht und beim erneuten Öffnen der App aktualisiert sich die Liste.
+- Der Fortschritt zählt weiterhin die ganze Woche. Frühere Tage bleiben im Kalender verfügbar.
+
 ## 3.6.3
 
 **Automatische Trainingsauswertung beim Öffnen und über Nacht**

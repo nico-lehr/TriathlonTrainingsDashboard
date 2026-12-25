@@ -48,3 +48,31 @@ test("Der Morgenbericht steht auf „Heute“ direkt unter dem Tagesbild und vor
   assert.ok(order.every(i => i >= 0));
   assert.deepEqual(order, [...order].sort((a, b) => a - b));
 });
+
+test("Deine Woche beginnt heute, Wochenziel und vollständiger Kalender bleiben erhalten", () => {
+  const app = dashboard(false);
+  Object.assign(app, {
+    mState: {page:"heute", homeWeek:0}, mWeekdays:["Mo","Di","Mi","Do","Fr","Sa","So"],
+    mMonday: d => app.mAddDays(d,-((d.getDay()+6)%7)),
+    mAddDays: (d,n) => new Date(d.getFullYear(),d.getMonth(),d.getDate()+n),
+    localDateStr: d => [d.getFullYear(),d.getMonth()+1,d.getDate()].join("-"),
+    mdCompleted: () => [], mWeekData: mon => ({weekWorkouts:[],doneMin:mon.getDate(),targetMin:720}),
+    kEntries: () => [], mSport: () => ({color:"gray"}), mEsc: s => s, mdIcon: () => "", kTileDrag: () => ""
+  });
+  const dates = html => Array.from(html.matchAll(/data-date="([^"]+)"/g),m=>m[1]);
+  const sat = new Date(2026,11,26,0,1);
+  const html = app.mdWeek(sat);
+  assert.deepEqual(dates(html),["2026-12-26","2026-12-27"]);
+  assert.match(html,/Heute/);
+  assert.match(html,/So 27\./);
+  assert.match(html,/progress value="21"/);
+  assert.doesNotMatch(html,/Vorherige Woche/);
+  assert.deepEqual(dates(app.mdWeek(new Date(2026,11,27))),["2026-12-27"]);
+  assert.equal(dates(app.mdWeek(new Date(2026,11,28))).length,7);
+  app.mState.homeWeek=1;
+  assert.equal(dates(app.mdWeek(sat)).at(-1),"2027-1-3");
+  app.mState={page:"kalender",homeWeek:0};
+  assert.equal(dates(app.mdWeek(sat)).length,7);
+  app.mState.homeWeek=-1;
+  assert.equal(dates(app.mdWeek(sat))[0],"2026-12-14");
+});

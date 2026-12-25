@@ -158,7 +158,10 @@ function mdDay(date, i, today) {
 }
 
 function mdWeek(now) {
-  const offset = mState.homeWeek;
+  const home = mState.page === "heute";
+  const offset = home ? Math.max(0, mState.homeWeek) : mState.homeWeek;
+  // Nur die Tagesliste kürzen. Das Wochenziel zählt weiterhin ab Montag.
+  const first = home && !offset ? (now.getDay() + 6) % 7 : 0;
   const mon = mAddDays(mMonday(now), offset * 7);
   const sun = mAddDays(mon, 6);
   const { weekWorkouts, doneMin, targetMin } = mWeekData(mon, mdCompleted());
@@ -168,7 +171,7 @@ function mdWeek(now) {
   return `<section class="m-card md-week">
     <div class="m-head"><h2>${offset ? "Wochenplan" : "Deine Woche"}</h2>
       <div class="md-week-nav">
-        <button type="button" data-m-act="home-week" data-week="${offset - 1}" aria-label="Vorherige Woche">‹</button>
+        ${home && !offset ? "" : `<button type="button" data-m-act="home-week" data-week="${offset - 1}" aria-label="Vorherige Woche">‹</button>`}
         ${start} – ${fmt(sun)}
         <button type="button" data-m-act="home-week" data-week="${offset + 1}" aria-label="Nächste Woche">›</button>
       </div>
@@ -176,7 +179,7 @@ function mdWeek(now) {
         <progress value="${Math.max(0, doneMin)}" max="${targetMin}" aria-label="Wochenziel"></progress>
       </div>
     </div>
-    <div class="md-days">${mWeekdays.map((_, i) => mdDay(mAddDays(mon, i), i, today)).join("")}</div>
+    <div class="md-days" style="--day-count:${7 - first}">${mWeekdays.map((_, i) => i < first ? "" : mdDay(mAddDays(mon, i), i, today)).join("")}</div>
     <div class="md-week-foot">
       ${mState.page === "kalender" ? "" : '<button type="button" class="m-link" data-m-page="kalender">Kalender</button>'}
       ${offset ? '<button type="button" class="m-link" data-m-act="home-week" data-week="0">Aktuelle Woche</button>' : ""}

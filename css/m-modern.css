@@ -196,7 +196,7 @@ html.m-modern.md-dark { background: #101317; color-scheme: dark; }
 .md-progress progress { width: 120px; height: 8px; border: 0; border-radius: 8px; overflow: hidden; background: var(--m-line); accent-color: var(--m-accent); }
 .md-progress progress::-webkit-progress-bar { background: var(--m-line); }
 .md-progress progress::-webkit-progress-value { background: var(--m-accent); }
-.md-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px; }
+.md-days { display: grid; grid-template-columns: repeat(var(--day-count, 7), minmax(0, 1fr)); gap: 10px; }
 .md-day {
   background: none; display: flex; flex-direction: column; padding: 14px; min-width: 0;
   color: var(--m-text); border: 1px solid var(--m-line); border-radius: 13px; cursor: pointer;

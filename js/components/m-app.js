@@ -1458,6 +1458,24 @@ function initMApp() {
   ["savePlannedWorkouts", "saveMobilityState", "saveStrengthState", "renderAll", "renderOutlook"].forEach(wrap);
   if (typeof onGarminState === "function") onGarminState(() => mScheduleRender());
   setInterval(mTickSyncLabels, 60000);
+  // Auch beim Aufwecken des Handys das lokale Datum neu prüfen.
+  let shownDay = todayStr(), dayTimer;
+  function checkHomeDate() {
+    clearTimeout(dayTimer);
+    const now = new Date();
+    const day = localDateStr(now);
+    if (day !== shownDay && mState.page === "heute" && mModernEnabled()) {
+      mState.homeWeek = 0;
+      mScheduleRender();
+    }
+    shownDay = day;
+    const midnight = new Date(now);
+    midnight.setHours(24, 0, 0, 0);
+    dayTimer = setTimeout(checkHomeDate, midnight - now + 100);
+  }
+  checkHomeDate();
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) checkHomeDate(); });
+  window.addEventListener("pageshow", checkHomeDate);
   mInitPullToRefresh();
   if (window.matchMedia) window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
     if (mModernEnabled()) renderMApp();
