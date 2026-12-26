@@ -4,6 +4,14 @@ Jede Version hat hier einen Abschnitt `## <Versionsnummer>` (genau wie in der
 Datei `VERSION`). Der Text darunter erscheint auf GitHub als Release-Text und
 im Dashboard unter „Was ist neu?“. Neueste Version oben.
 
+## 3.6.5
+
+**Trainingsablauf und Uhr stimmen überein**
+
+- Wochenplan und Plan-Check übernehmen konkrete Lauf- und Radschritte. Zeitvorgaben werden einschließlich Pausen und Wiederholungen geprüft.
+- Bei älteren Plänen erkennt das Dashboard eindeutige Zeitblöcke im Text. Gehphasen bleiben auch beim Export für Garmin und FIT erhalten. Ohne festen Wechselrhythmus bleibt der Lauf-Geh-Teil ein gemeinsamer Block.
+- Eigene Schritte bleiben erhalten. Bei erkannten Widersprüchen weist die Detailansicht im neuen Design auf die Abweichung hin.
+
 ## 3.6.4
 
 **„Deine Woche“ beginnt heute**

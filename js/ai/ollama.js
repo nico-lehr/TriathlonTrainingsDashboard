@@ -212,11 +212,13 @@ function parsePlanResponse(rawText, windowDates, report, { sameSportTwice = fals
         }).filter(x => x.name && x.name !== "undefined")
       : null;
     if (entry.sport === "Mobility" && exercises && typeof fitMobilityExercises === "function") fitPlanMobility(exercises, dur);
-    // Genauer Ablauf für die Uhr (nur auf ausdrücklichen Wunsch des Athleten,
-    // z. B. ein Test mit festen Zugzahlen je Wiederholung). Ungültig -> die
-    // Einheit bleibt, die Uhr bekommt den Standardablauf, und die Antwort sagt es.
+    // Alle Planungswege verwenden dieselbe geprüfte Abfolge für Lauf und Rad.
     let steps = null;
-    if (allowSteps && Array.isArray(entry.steps) && ["Laufen", "Rad", "Schwimmen"].includes(entry.sport) && typeof validateWorkoutSteps === "function") {
+    if (["Laufen", "Rad"].includes(entry.sport) && typeof checkCoachLandSteps === "function") {
+      const flow = checkCoachLandSteps(entry);
+      if (flow.error) return drop(flow.error);
+      steps = flow.steps;
+    } else if (allowSteps && Array.isArray(entry.steps) && ["Laufen", "Rad", "Schwimmen"].includes(entry.sport) && typeof validateWorkoutSteps === "function") {
       const checked = validateWorkoutSteps(entry.steps);
       if (checked.steps) steps = checked.steps;
       else if (report) (report.stepIssues = report.stepIssues || []).push({ date: entry.date, sport: entry.sport, title: entry.title || entry.sport, errors: checked.errors });

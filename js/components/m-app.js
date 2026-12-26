@@ -1213,7 +1213,10 @@ function mPlanSheetHtml(p) {
       }
       return `<li class="m-step"><i style="background:${M_STEP_COLOR[s.type] || sport.color}"></i><div class="m-grow"><b>${mEsc(mStepName(s))}</b>${mStepMeta(s) ? `<span class="m-row-meta">${mEsc(mStepMeta(s))}</span>` : ""}</div><span class="m-step-amt">${mStepAmount(s)}</span></li>`;
     }).join("");
-    flow = `<section class="m-card"><div class="m-head"><h2>Ablauf</h2><span class="m-head-note">so läuft es auf der Uhr</span></div>
+    const issue = p.sport !== "Schwimmen" && typeof checkCoachLandSteps === "function"
+      ? checkCoachLandSteps(p, {legacy:true}).error : null;
+    flow = `<section class="m-card"><div class="m-head"><h2>Ablauf</h2><span class="m-head-note">${issue ? "Bitte prüfen" : "so läuft es auf der Uhr"}</span></div>
+      ${issue ? `<p role="alert">${mEsc(issue)}. Bitte vor dem Senden unter „Bearbeiten“ abgleichen.</p>` : ""}
       <div class="m-flowbar" aria-hidden="true">${bar}</div><ol class="m-steps">${rows}</ol></section>`;
   } else if ((p.exercises || []).length) {
     const lib = p.sport === "Kraft" && typeof STRENGTH_BY_ID !== "undefined" ? STRENGTH_BY_ID : p.sport === "Mobility" && typeof MOBILITY_BY_ID !== "undefined" ? MOBILITY_BY_ID : {};

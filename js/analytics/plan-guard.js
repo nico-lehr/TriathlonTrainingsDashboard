@@ -253,7 +253,7 @@ function planGuardDiff(before, after) {
   a.forEach((p, id) => {
     const q = b.get(id);
     if (!q) out.push({ kind: "removed", id, date: p.date, before: p });
-    else if (fields.some(f => p[f] !== q[f])) out.push({ kind: "changed", id, date: q.date, before: p, after: q });
+    else if (fields.some(f => p[f] !== q[f]) || JSON.stringify(p.steps || null) !== JSON.stringify(q.steps || null)) out.push({ kind: "changed", id, date: q.date, before: p, after: q });
   });
   b.forEach((q, id) => { if (!a.has(id)) out.push({ kind: "added", id, date: q.date, after: q }); });
   return out.sort((x, y) => x.date.localeCompare(y.date));
@@ -348,6 +348,7 @@ function planGuardTopUp(list, history, o) {
     const start = new Map();
     const cands = () => cur.filter(p => mutable.has(p.id) && p.status === "geplant" && inRange(p.date)
       && (p.sport === "Rad" || p.sport === "Laufen") && p.intensity === "leicht" && !p.requested && !(p.steps && p.steps.length)
+      && !(typeof describedLandSteps === "function" && describedLandSteps(p))
       && Number(p.duration_min) > 0);
     for (let guard = 0; guard < 200 && missing() >= 5; guard++) {
       const pick = cands().map(p => {

@@ -378,6 +378,12 @@ const PLAN_CHECK_AI_SCHEMA = {
           duration_min: { type: "integer" },
           intensity: { type: "string", enum: ["leicht", "mittel", "hart"] },
           description: { type: "string" },
+          steps: { type: "array", items: {
+            type: "object", additionalProperties: false,
+            properties: { type: { type: "string", enum: ["warmup", "interval", "recovery", "rest", "cooldown"] },
+              duration_min: { type: "number" }, note: { type: "string" } },
+            required: ["type", "duration_min", "note"],
+          } },
           grund: { type: "string" },
         },
         required: ["id", "entscheidung", "grund"],
@@ -449,7 +455,19 @@ async function planCheckAi(goal, signals, guardEntry, { force = false } = {}) {
       if (!ok) return;
       const desc = clean(e.description);
       const changed = { ...cur, ...ok, title: e.title ? String(e.title).slice(0, 80) : cur.title, steps: null,
-        description: desc ? `Plan-Check (KI): ${desc}` : cur.description };
+        description: desc ? `Plan-Check (KI): ${desc}` : (cur.sport === ok.sport ? cur.description : null) };
+      if (["Laufen", "Rad"].includes(ok.sport) && typeof checkCoachLandSteps === "function") {
+        const flow = checkCoachLandSteps({ ...changed, steps: e.steps });
+        if (flow.error) return;
+        const previous = cur.steps || describedLandSteps(cur);
+        if (previous && !flow.steps) {
+          if (cur.sport !== ok.sport || cur.duration_min !== ok.duration_min || cur.intensity !== ok.intensity) return;
+          changed.steps = previous;
+          changed.description = cur.description;
+        } else changed.steps = flow.steps;
+        if (ok.sport === "Laufen" && walkRunText([cur.description, JSON.stringify(cur.steps)].join(" ")) &&
+            !walkRunText(JSON.stringify(changed.steps))) return;
+      }
       next = list.map(p => (p.id === e.id ? changed : p));
     }
     // Die KI darf keinen neuen Regelverstoß erzeugen

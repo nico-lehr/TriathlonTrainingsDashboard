@@ -601,6 +601,8 @@ function openPlanEdit(id, defaults) {
   // arbeitet mit dem AKTUELLEN Formularstand, nicht mit den gespeicherten
   // Werten von p, damit die Vorschau schon vor dem Speichern stimmt.
   const formDraft = () => ({
+    title: host.querySelector("#plan-edit-title").value,
+    description: host.querySelector("#plan-edit-desc").value,
     sport: host.querySelector("#plan-edit-sport").value,
     duration_min: Number(host.querySelector("#plan-edit-duration").value) || null,
     intensity: host.querySelector("#plan-edit-intensity").value || null,
@@ -642,6 +644,7 @@ function openPlanEdit(id, defaults) {
     refreshPlanEditNutrition();
     refreshPlanEditSteps();
   });
+  for (const id of ["#plan-edit-title", "#plan-edit-desc"]) host.querySelector(id).addEventListener("input", refreshPlanEditSteps);
   host.querySelector("#plan-edit-duration").addEventListener("input", () => { refreshPlanEditNutrition(); refreshPlanEditSteps(); });
   host.querySelector("#plan-edit-intensity").addEventListener("change", () => { refreshPlanEditNutrition(); refreshPlanEditSteps(); });
 
@@ -726,7 +729,8 @@ function openPlanEdit(id, defaults) {
         wireExerciseRemove();
       }
       refreshPlanEditNutrition();
-      refreshPlanEditSteps();
+      stepsCustom = !!suggestion.steps;
+      renderSteps(suggestion.steps || defaultWorkoutSteps(formDraft()));
       refreshUnsaved();
     } catch (e) {
       regenError.textContent = describeAiError(e, "plan");
@@ -777,7 +781,14 @@ function openPlanEdit(id, defaults) {
     let steps = null;
     if (stepsCustom && !currentlyStrengthLike) {
       const checked = checkEditedSteps(stepsHost.querySelector(".pe-steps-list"), currentSport);
-      if (!checked.steps) {
+      if (checked.steps && ["Laufen", "Rad"].includes(currentSport)) {
+        const draft = formDraft();
+        const seconds = stepSeconds(checked.steps);
+        if (seconds && draft.duration_min && seconds !== Math.round(draft.duration_min * 60)) {
+          checked.errors.push("Die Schritte einschließlich aller Pausen müssen zur Gesamtdauer passen.");
+        }
+      }
+      if (!checked.steps || checked.errors.length) {
         stepsError.textContent = checked.errors.join(" ");
         stepsError.hidden = false;
         stepsError.scrollIntoView({ block: "nearest" });

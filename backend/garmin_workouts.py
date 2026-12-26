@@ -630,12 +630,50 @@ def default_steps(entry):
     return swim_steps(entry, d, intensity) if entry.get("sport") == "Schwimmen" else land_steps(entry, d, intensity)
 
 
+def described_steps(entry, cached):
+    """For older plans, reconcile cached generic watch steps with the original timed instructions."""
+    text = str(entry.get("description") or "")
+    if entry.get("steps") or not re.search(r"\d\s*(?:min|sek|s\b)", text, re.I):
+        return None
+    if len(re.findall(r"\d\s*(?:min|sek|s\b)", text, re.I)) < 3 and not re.search(r"geh|walk", text, re.I):
+        return None
+    import json
+    from pathlib import Path
+    try:
+        import quickjs
+    except ImportError:
+        if cached:
+            return None
+        raise ValueError("Ablauf im Dashboard öffnen und prüfen") from None
+    # Use the same parser as the dashboard. Data is only passed as JSON.
+    ctx = quickjs.Context()
+    ctx.set_memory_limit(16 * 1024 * 1024)
+    ctx.set_time_limit(1)
+    ctx.set("payload", json.dumps({k: entry.get(k) for k in ("sport", "description", "duration_min")}))
+    try:
+        ctx.eval((Path(__file__).resolve().parents[1] / "js/data/planned-workouts.js").read_text(encoding="utf-8"))
+        flow = json.loads(ctx.eval("JSON.stringify(checkCoachLandSteps(JSON.parse(payload), {legacy:true}))"))
+    except quickjs.JSException as exc:
+        raise ValueError("Ablauf konnte nicht geprüft werden") from exc
+    if flow.get("error"):
+        raise ValueError(flow["error"])
+    steps = flow.get("steps")
+    # Keep profile-specific targets when the browser already resolved this sequence.
+    if steps and cached and len(steps) == len(cached) and all(
+            isinstance(b, dict) and all(a.get(k) == b.get(k) for k in ("type", "duration_min", "note"))
+            for a, b in zip(steps, cached)):
+        return None
+    return steps
+
+
 def workout_variants(entry, steps=None, exercises=None):
     """Alle Sportarten: Liste der Garmin-Workouts (beste Variante zuerst)."""
     sport = entry.get("sport")
     if sport in EXERCISE_SPORTS:
         return exercise_workouts(entry, exercises if exercises else entry.get("exercises"))
     if sport in SPORTS:
+        if sport in ("Laufen", "Rad"):
+            steps = described_steps(entry, steps) or steps
         workout = garmin_workout(entry, steps or entry.get("steps") or default_steps(entry))
         return [workout, without_swim_details(workout)] if sport == "Schwimmen" else [workout]
     raise ValueError("Sportart nicht unterstützt")

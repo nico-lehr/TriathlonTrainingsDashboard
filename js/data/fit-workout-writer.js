@@ -119,6 +119,7 @@ function fitWorkoutStepRecords(pw) {
   const out = [];
   const add = s => {
     const rec = { name: single ? (pw.title || pw.sport) : WORKOUT_STEP_LABELS[s.type], durationType: 5, durationValue: 0, targetType: 2, targetValue: 0, low: 0, high: 0, intensity: FIT_STEP_INTENSITY[s.type] };
+    if (s.note && !single) rec.name = s.note.split(" · ")[0];
     if (s.duration_min) { rec.durationType = 0; rec.durationValue = Math.round(s.duration_min * 60000); } // ms
     else if (s.distance_km) { rec.durationType = 1; rec.durationValue = Math.round(s.distance_km * 100000); } // cm
     const t = s.target || {};

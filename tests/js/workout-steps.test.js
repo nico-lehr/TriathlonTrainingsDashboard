@@ -431,3 +431,36 @@ test("apiCall markiert eine Zeitüberschreitung (timeout), andere Netzfehler nic
   fail.name = "TimeoutError";
   await assert.rejects(ctx.apiCall("x"), e => e.timeout === true && /Server nicht erreichbar/.test(e.message));
 });
+
+test("Lauf-Geh-Plan: Dashboard, Garmin und FIT haben denselben Ablauf, keine erfundenen Wechsel",()=>{
+  const pw = {sport:"Laufen", title:"Laufband locker",duration_min:30,intensity:"leicht",
+    description:"Plan-Check (KI): 5 min gehen, 20 min locker im Wechsel laufen und gehen, 5 min ausgehen. Puls höchstens 145 bpm. Bei Schmerzen abbrechen."};
+  const steps = plain(app.plannedWorkoutSteps(pw));
+  assert.deepEqual(steps.map(s=>s.duration_min),[5,20,5]);
+  assert.deepEqual(steps.map(s=>s.type),["warmup","interval","cooldown"]);
+  assert.match(steps[1].note,/laufen und gehen/);
+  assert.deepEqual(plain(app.resolvedWorkoutSteps(pw)),steps);
+  const recs=plain(app.fitWorkoutStepRecords(pw));
+  assert.deepEqual(recs.map(r=>r.durationValue),[300000,1200000,300000]);
+  assert.match(recs[1].name,/laufen und gehen/);
+  assert.equal(app.stepSeconds(steps),1800);
+  assert.ok(app.checkCoachLandSteps({...pw,duration_min:25}).error);
+  assert.ok(app.checkCoachLandSteps({...pw,description:"10 min ruhig, dann 20 min zügig"}).error);
+  assert.ok(app.checkCoachLandSteps({...pw,steps:defaults({...pw,description:""})}).error);
+  assert.equal(app.applyPlanSuggestion([{...pw,id:"a"}],{action:"reduce_duration",workoutId:"a",duration_min:20}),null);
+});
+
+test("Wochenplan prüft Zeit inklusive Wiederholungen und übernimmt konkrete Schritte",()=>{
+  vm.runInContext(fs.readFileSync(path.join(ROOT,"js/ai/ollama.js"),"utf8"),app);
+  const date="2026-10-12";
+  const steps=[{type:"warmup",duration_min:5,note:"Gehen"},{type:"repeat",count:5,steps:[
+    {type:"interval",duration_min:3,note:"Laufen"},{type:"recovery",duration_min:1,note:"Gehen"}]},
+    {type:"cooldown",duration_min:5,note:"Ausgehen"}];
+  const parse = duration_min => app.parsePlanResponse(JSON.stringify({workouts:[
+    {date,sport:"Laufen",duration_min,steps,title:"Laufband",intensity:"leicht",description:"Locker bleiben."}]}),[date]);
+  const pw=app.buildPlannedWorkout({...parse(30)[0],source:"ai"});
+  assert.equal(app.stepSeconds(app.plannedWorkoutSteps(pw)),1800);
+  assert.equal(pw.steps[1].steps[1].note,"Gehen");
+  assert.throws(()=>parse(25),/Keine gültigen Trainingsvorschläge/);
+  assert.ok(app.checkCoachLandSteps({sport:"Laufen",duration_min:30,steps:[{type:"interval",duration_min:30,target:{kind:"power_zone",zone:2}}]}).error);
+});

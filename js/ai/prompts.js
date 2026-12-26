@@ -25,6 +25,11 @@ ${[
 Nur normaler Fließtext in kurzen Absätzen - KEIN Markdown (keine **, keine #-Überschriften, keine Aufzählungszeichen/nummerierten Listen), keine Tabellen/Code-Blöcke, max. ca. 240 Wörter.`;
 }
 
+function landFlowRule() {
+  return `- Für Laufen und Rad ist "steps" die einzige Ablaufvorgabe. Für jeden konkreten Ablauf, insbesondere Gehphasen, Intervalle oder Wiedereinstieg, liefere im Workout "steps":[{"type":"warmup","duration_min":5,"note":"Gehen"},{"type":"interval","duration_min":20,"note":"Laufen und Gehen im Wechsel"},{"type":"cooldown","duration_min":5,"note":"Ausgehen"}] (Beispiel für 30 min). Typen warmup, interval, recovery, rest, cooldown. Wiederholungen als {"type":"repeat","count":4,"steps":[...]} ohne Verschachtelung. Zeiten inklusive Pausen und aller Wiederholungen müssen exakt duration_min ergeben. Kurze eindeutige Anweisung je Schritt in note. Wenn kein Wechselrhythmus vorgegeben ist, keinen erfinden. Optional target mit kind hr_zone, pace_zone (Laufen) oder power_zone (Rad) und zone 1–5. Nur vorgegebene Zonen verwenden.
+- "description" für Lauf/Rad enthält nur Technik, Belastungsgrenzen und Sicherheitshinweise. Keine zweite Zeitfolge oder Intervallstruktur. Bei einfachem Standardtraining ohne steps erstellt das Dashboard den Ablauf.`;
+}
+
 // Baut den Prompt für die automatische Trainingsplan-Erstellung. Fordert
 // striktes JSON an (Ollama wird zusätzlich mit format:"json" aufgerufen,
 // siehe generateTrainingPlan in ollama.js) - die App parst/validiert das
@@ -70,10 +75,10 @@ ${planVolumeRule()}
 ${optional ? optional + "\n" : ""}${typeof strengthPlanRule === "function" ? strengthPlanRule() : "- Bei \"Kraft\": \"exercises\"-Array mit 3-6 konkreten Übungen (Name, Sätze, Wiederholungen)."}
 ${mobilityPlanRule()}
 ${swimPlanRule()}
-- Bei Rad/Laufen: "description" = kurze Struktur (z.B. "10 min Einrollen, 6x400 m zügig mit 90 s Pause, 10 min Auslaufen") plus Ziel-Bereich aus den Zonen oben für die gewählte Intensität (z.B. "Hauptteil Z2 128-142 bpm"). Nur die Zonenwerte von oben verwenden, keine eigenen Zahlen; ohne Zonen für die Sportart nur "leicht/mittel/hart".${runTargetRule()}
+${landFlowRule()}${runTargetRule()}
 - Liefen ähnliche Einheiten laut "Zuletzt tatsächlich absolviert" zu hart/zu leicht oder wurden übersprungen: kurz in "description" berücksichtigen.
 - Kurz halten: "title" höchstens 4 Wörter, "description" höchstens 2 kurze Sätze (ca. 30 Wörter). Reiner Klartext ohne Markdown.
-- Konsistenz: "sport" muss zu "title"/"description" passen (Kräftigungsübungen wie Klimmzüge, Kniebeugen, Hanteltraining -> immer "Kraft"). "duration_min" = die Gesamtdauer, die "description" nennt.
+- Konsistenz: "sport" muss zu "title"/"description" passen (Kräftigungsübungen wie Klimmzüge, Kniebeugen, Hanteltraining -> immer "Kraft"). "duration_min" = die Gesamtdauer einschließlich aller Schritte und Pausen.
 
 Antworte AUSSCHLIESSLICH mit einem JSON-Objekt in genau dieser Form, keinerlei Text davor/danach, keine Code-Block-Markierung:
 {"workouts":[{"date":"YYYY-MM-DD","sport":"Schwimmen|Rad|Laufen|Kraft|Mobility","title":"kurzer Titel","duration_min":60,"intensity":"leicht|mittel|hart","description":"...","distance_m":1800,"drills":["abschlag"],"exercises":[{"id":"...","sets":3,"reps":"12"}]}]}
@@ -211,6 +216,7 @@ ${modeInstruction}
 
 Regeln:
 - Sportart ausschließlich aus: ${sports.join(", ")}.
+${landFlowRule()}
 - Rad/Laufen: Nutze für den Zielbereich (Herzfrequenz/Pace/Leistung) AUSSCHLIESSLICH die oben angegebenen Zonenwerte, erfinde selbst keine Zahlen. Sind keine Zonen angegeben, nur "leicht/mittel/hart" ohne Zahlen nennen.${runTargetRule()}
 ${swimPlanRule()}
 ${typeof strengthPlanRule === "function" ? strengthPlanRule() : "- Bei Kraft: \"exercises\"-Array mit 3-6 konkreten Übungen."} Sonst (Schwimmen/Rad/Laufen) kein "exercises"-Feld.
@@ -304,7 +310,7 @@ Setze diese Nachricht um. Schreib NICHT die ganze Woche neu, sondern nur die Tag
 - Ändere nur, was dafür nötig ist: andere Tage nur anfassen, wenn sonst die Belastung zu hoch wird (z.B. zwei harte Einheiten direkt hintereinander) oder die Nachricht es verlangt.
 - Will der Athlet eine Einheit ZUSÄTZLICH, schick für diesen Tag die bisherigen Einheiten unverändert mit UND die neue. Zwei Einheiten derselben Sportart an einem Tag sind dann erlaubt - gib ihnen verschiedene Titel.
 - Gibt der Athlet Titel, Dauer, Strecke, Intensität oder eine Beschreibung vor, übernimm sie wörtlich (Beschreibung vollständig, mit Zeilenumbrüchen als \n).
-- Gibt der Athlet für Laufen, Rad oder Schwimmen einen GENAUEN Ablauf vor (feste Wiederholungen, Vorgaben je Wiederholung wie Zugzahlen, Pausen), schick ihn zusätzlich als "steps" - genau so, wie er auf der Uhr laufen soll; dann gibt es KEINEN automatischen Technikblock. Jeder Schritt: {"type":"warmup|interval|recovery|rest|cooldown","distance_km":0.05 ODER "duration_min":0.25,"stroke":"free|back|breast|drill|any" (nur Schwimmen),"note":"Kurzname · Hinweis (max. 100 Zeichen)"}; gleiche Wiederholungen als {"type":"repeat","count":4,"steps":[...]} (keine Wiederholung in der Wiederholung, höchstens 50 Schritte). Unterscheiden sich die Wiederholungen (z. B. andere Zugzahl je 50 m), schreib jede als eigenen Schritt mit eigener "note" (z. B. "50 m #3 · 36 Züge/min"). Pausen am Beckenrand: type "rest" mit "duration_min" (20 s = 0.33). Die Summe der Meter muss zu "distance_m" passen. Ohne genauen Ablauf vom Athleten: kein "steps".
+- Gibt der Athlet für Laufen, Rad oder Schwimmen einen GENAUEN Ablauf vor (feste Wiederholungen, Vorgaben je Wiederholung wie Zugzahlen, Pausen), schick ihn zusätzlich als "steps" - genau so, wie er auf der Uhr laufen soll; dann gibt es KEINEN automatischen Technikblock. Jeder Schritt: {"type":"warmup|interval|recovery|rest|cooldown","distance_km":0.05 ODER "duration_min":0.25,"stroke":"free|back|breast|drill|any" (nur Schwimmen),"note":"Kurzname · Hinweis (max. 100 Zeichen)"}; gleiche Wiederholungen als {"type":"repeat","count":4,"steps":[...]} (keine Wiederholung in der Wiederholung, höchstens 50 Schritte). Unterscheiden sich die Wiederholungen (z. B. andere Zugzahl je 50 m), schreib jede als eigenen Schritt mit eigener "note" (z. B. "50 m #3 · 36 Züge/min"). Pausen am Beckenrand: type "rest" mit "duration_min" (20 s = 0.33). Die Summe der Meter muss zu "distance_m" passen. Beim Schwimmen ohne genauen Ablauf vom Athleten kein "steps".
 - "antwort": 1-2 kurze Sätze an den Athleten (du-Form, Klartext), was du geändert hast und warum.
 
 Antwortformat diesmal: {"antwort":"...","geaenderte_tage":["JJJJ-MM-TT"],"workouts":[...]} - "workouts" wie oben beschrieben, darf leer sein.`;
@@ -467,7 +473,7 @@ So entscheidest du für JEDE Einheit mit ID:
 - "behalten", wenn Gefühl, Garmin-Werte und Belastung im normalen Bereich sind. Im Zweifel behalten - jede unnötige Änderung kostet Trainingswirkung, und die festen Regeln haben die klaren Fälle schon abgefangen.
 - "anpassen" nur bei einem klaren Grund aus den Daten oben: mehrere Erholungswerte gleichzeitig schlecht (z. B. kurzer Schlaf UND HRV unter dem Schnitt UND hoher Ruhepuls), Gefühl und Werte zeigen beide Müdigkeit, eine harte Einheit direkt nach einem sehr belastenden Tag, eine verpasste Einheit, die jetzt nicht nachgeholt werden darf, oder eine Einschränkung, die zur Sportart nicht passt. Anpassen heißt NUR leichter und/oder kürzer (mindestens 15 min); eine Ausdauereinheit darf gegen eine andere getauscht werden (z. B. Rad statt Laufen bei schweren Beinen). Nie härter, nie länger, keine neue Einheit.
 - "ruhetag" nur, wenn Training heute/morgen eher schadet (z. B. Verletzung, deutliche Krankheitszeichen wie erhöhte Temperatur plus erhöhter Ruhepuls).
-- Bei "anpassen": sport, title, duration_min, intensity und eine kurze "description" (Ablauf mit Einrollen/Hauptteil/Auslaufen; Zielbereich nur aus den Zonen oben, sonst ohne Zahlen).
+- Bei "anpassen": sport, title, duration_min, intensity und kurze "description" nur mit Technik, Sicherheit und belegten Belastungsgrenzen. Keine Zeiten oder Abläufe in description. Bei konkreten Lauf- oder Radphasen zusätzlich steps als Liste aus {"type":"warmup|interval|recovery|rest|cooldown","duration_min":5,"note":"Gehen"}. Alle Schritte zusammen exakt duration_min. Gehphasen ausdrücklich erhalten. Ohne Schritte gilt der Standardablauf.
 - "grund": 1 kurzer Satz in du-Form, warum. "pruefung": 1-2 kurze Sätze an den Athleten, wie es heute aussieht und was das für sein Training bedeutet.
 WICHTIG: Nur Zahlen verwenden, die oben stehen - nichts erfinden oder umrechnen. Reiner Klartext ohne Markdown.
 

@@ -276,6 +276,19 @@ class SwimAndDefaultsTest(unittest.TestCase):
         self.assertNotIn("strokeType", run["workoutSegments"][0]["workoutSteps"][0])
         self.assertNotIn("poolLength", run)
 
+    def test_lauf_gehen_ersetzt_veralteten_standard_auch_ohne_browser(self):
+        from backend.garmin_workouts import default_steps, workout_variants
+        p = dict(sport="Laufen", title="Laufband locker", duration_min=30, intensity="leicht",
+                 description="5 min gehen, 20 min locker im Wechsel laufen und gehen, 5 min ausgehen. Bei Schmerzen abbrechen.")
+        for cached in (None, default_steps(p)):
+            workout = workout_variants(p, cached)[0]
+            rows = workout["workoutSegments"][0]["workoutSteps"]
+            self.assertEqual([s["endConditionValue"] for s in rows], [300, 1200, 300])
+            self.assertIn("laufen und gehen", rows[1]["description"])
+            self.assertIn("abbrechen", workout["description"])
+        with self.assertRaises(ValueError):
+            workout_variants({**p, "duration_min": 20})
+
     def test_standard_ablauf_ergibt_die_dauer(self):
         from backend.garmin_workouts import default_steps
 

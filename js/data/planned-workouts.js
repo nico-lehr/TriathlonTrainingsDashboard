@@ -203,13 +203,16 @@ function applyPlanSuggestion(list, suggestion, defaults = {}) {
   const copy = list.map(p => ({ ...p }));
   const find = id => copy.find(p => p.id === id);
   const target = s.workoutId != null ? find(s.workoutId) : null;
+  // Feste Zeitvorgaben nicht nur auf dem Papier kürzen. Ohne passenden
+  // Ersatzablauf bleibt die Änderung für die manuelle Prüfung offen.
+  const fixed = p => ["Laufen", "Rad"].includes(p.sport) && (p.steps?.length || describedLandSteps(p));
   switch (s.action) {
     case "move":
       if (!target || !s.toDate) return null;
       Object.assign(target, withPlannedPatch(target, { date: s.toDate }));
       return copy;
     case "set_intensity":
-      if (!target || !s.intensity) return null;
+      if (!target || !s.intensity || fixed(target)) return null;
       // Die Beschreibung (z. B. "6x400m zügig") passt danach nicht mehr zur
       // Intensität - deshalb ein sichtbarer Hinweis davor statt still ändern.
       if (target.intensity !== s.intensity) target.description = [`Vom Regelwerk auf „${s.intensity}“ gesetzt.`, target.description].filter(Boolean).join(" ");
@@ -217,11 +220,11 @@ function applyPlanSuggestion(list, suggestion, defaults = {}) {
       if (s.duration_min) target.duration_min = s.duration_min;
       return copy;
     case "reduce_duration":
-      if (!target || !s.duration_min) return null;
+      if (!target || !s.duration_min || fixed(target)) return null;
       target.duration_min = s.duration_min;
       return copy;
     case "reduce_week_volume":
-      if (!Array.isArray(s.workouts) || !s.workouts.length || !s.workouts.every(w => find(w.workoutId))) return null;
+      if (!Array.isArray(s.workouts) || !s.workouts.length || !s.workouts.every(w => find(w.workoutId) && !fixed(find(w.workoutId)))) return null;
       s.workouts.forEach(w => { find(w.workoutId).duration_min = w.duration_min; });
       return copy;
     case "make_rest_day": {
@@ -438,6 +441,83 @@ const roundTo = (v, step) => Math.round(v / step) * step;
 const clampNum = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const minutesRounded = v => Math.round(v * 60) / 60; // auf ganze Sekunden
 
+// Alte Pläne enthalten oft nur Text. Nur eindeutige, vollständige Zeitblöcke
+// übernehmen. Einen nicht vorgegebenen Lauf-/Gehrhythmus nie erfinden.
+function walkRunText(text) {
+  return /\b(?:lauf\w*|jogg\w*)/i.test(text) && /\b(?:gehen|gehpausen?|gehphasen?|walking)\b/i.test(text)
+    && /wechsel|abwechselnd|gehpaus|gehphas|lauf[ -]geh|\d\s*min(?:uten?)?\s+gehen|laufen\s*(?:und|\/|oder)\s*gehen/i.test(text);
+}
+
+function describedLandSteps(pw) {
+  if (!["Laufen", "Rad"].includes(pw.sport)) return null;
+  const text = String(pw.description || "").replace(/^Plan-Check(?: \(KI\))?:\s*/i, "");
+  const line = text.split(/[.!?]\s+(?=[A-ZÄÖÜ])|\n/)[0];
+  const matches = [...line.matchAll(/\b(\d+(?:[.,]\d+)?)\s*(min(?:uten?)?|sek(?:unden?)?|s)\b\.?\s*/gi)];
+  if (matches.length < 3 || /\d\s*[x×]|[–-]\s*\d+\s*min/i.test(line)) return null;
+  const parts = matches.map((m,i) => ({
+    min: Number(m[1].replace(",", ".")) / (/^m/i.test(m[2]) ? 1 : 60),
+    note: line.slice(m.index + m[0].length, matches[i+1]?.index).split(/[;.!?\n]/)[0]
+      .replace(/[\s,→+–-]+$/, "").trim().slice(0,100)
+  }));
+  if (!/einlaufen|einrollen|aufwärmen|warm.?up|gehen|angehen/i.test(parts[0].note)
+      || !/auslaufen|ausrollen|abwärmen|cool.?down|ausgehen|gehen/i.test(parts.at(-1).note)
+      || parts.some(p => !p.note || p.min <= 0)) return null;
+  return parts.map(({min,note},i) => {
+    const mixed = walkRunText(note);
+    const type = !i ? "warmup" : i === parts.length-1 ? "cooldown"
+      : !mixed && /pause|gehen|erholung|traben/i.test(note) ? "recovery" : "interval";
+    const zone = Number(note.match(/\b(?:Z|Zone)\s*([1-5])\b/i)?.[1]);
+    const target = type === "interval" && zone && !mixed ? stepTarget(pw.sport, zone) : {kind:"none"};
+    return timeStep(type, min, target, note[0].toUpperCase()+note.slice(1));
+  });
+}
+
+// Distanz und offene Runden haben keine exakte Sollzeit. Bei Zeitschritten
+// zählen alle Durchgänge einschließlich jeder Erholung.
+function stepSeconds(steps) {
+  let total = 0;
+  for (const s of steps) {
+    const seconds = s.type === "repeat" ? stepSeconds(s.steps) : Math.round(s.duration_min * 60);
+    if (!(seconds > 0)) return null;
+    total += seconds * (s.type === "repeat" ? s.count : 1);
+  }
+  return total;
+}
+
+function checkCoachLandSteps(pw, {legacy = false} = {}) {
+  const described = describedLandSteps(pw);
+  const own = pw.steps != null ? validateWorkoutSteps(pw.steps).steps : null;
+  if (pw.steps != null && !own) return { error: "Ungültige Trainingsschritte" };
+  // Bei neuen Plänen keine zweite, unklare Zeitfolge neben der Uhr zulassen.
+  if (!legacy && !described && (String(pw.description || "").match(/\d\s*(?:min(?:uten?)?|sek(?:unden?)?|s)\b/gi) || []).length >= 2) {
+    return {error:"Zeitfolge im Text nicht eindeutig. Bitte als Trainingsschritte angeben."};
+  }
+  const steps = own || described;
+  if (!steps) {
+    if (pw.sport === "Laufen" && walkRunText(pw.description || "")) {
+      return {error:"Lauf- und Gehphasen nicht eindeutig angegeben"};
+    }
+    return {steps:null};
+  }
+  const seconds = stepSeconds(steps);
+  if (seconds != null && seconds !== Math.round(Number(pw.duration_min)*60)) {
+    return {error:"Dauer und Summe der Trainingsschritte widersprechen sich"};
+  }
+  if (own && described && (own.length !== described.length || own.some((s,i) =>
+      s.type !== described[i].type || stepSeconds([s]) !== stepSeconds([described[i]])))) {
+    return {error:"Beschreibung und Trainingsschritte widersprechen sich"};
+  }
+  const flat = steps.flatMap(s => s.type === "repeat" ? s.steps : [s]);
+  if (flat.some(s => s.target?.kind === (pw.sport === "Laufen" ? "power_zone" : "pace_zone"))) {
+    return {error:"Ziel passt nicht zur Sportart"};
+  }
+  if (pw.sport === "Laufen" && walkRunText(pw.description || "") &&
+      !flat.some(s => /geh|walk/i.test(s.note || "") && !["warmup","cooldown"].includes(s.type))) {
+    return {error:"Gehphasen fehlen im Hauptteil"};
+  }
+  return {steps};
+}
+
 function defaultWorkoutSteps(pw) {
   const d = Number(pw.duration_min) > 0 ? Number(pw.duration_min) : null;
   const sport = pw.sport;
@@ -470,6 +550,11 @@ const timeStep = (type, minutes, target, note) => ({ type, duration_min: minutes
 function landSteps(pw, d, intensity) {
   const sport = pw.sport;
   const run = sport === "Laufen";
+  const described = describedLandSteps(pw);
+  if (described && stepSeconds(described) === Math.round(d * 60)) return described;
+  if (run && walkRunText(pw.description || "")) {
+    return [timeStep("interval", d, {kind:"none"}, "Laufen und Gehen · Wechsel nach Vorgabe, Ablauf prüfen")];
+  }
   const T = z => (z > 1 ? stepTarget(sport, z) : { kind: "none" }); // locker = ohne Ziel (kein Piepen)
   const warm = d >= 60 ? 15 : d >= 30 ? 10 : 5;
   const cool = d >= 60 ? 10 : 5;
