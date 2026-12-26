@@ -206,7 +206,7 @@ function renderSwimCard() {
   }
   if (res.swolfTrend) {
     const d = swimDelta(res.swolfTrend.delta, 1, "");
-    tiles.push(anaTile(`Ø SWOLF ${SWIM_TREND_WINDOW_DAYS / 7} Wochen`, fmtNum(res.swolfTrend.recent, 1), d.text, d.cls));
+    tiles.push(anaTile(`Ø SWOLF ${SWIM_TREND_WINDOW_DAYS / 7} Wochen`, fmtNum(res.swolfTrend.recent, 1), d.text));
   } else if (res.swolfCount) {
     const last = res.points.filter(p => p.swolf != null).pop();
     tiles.push(anaTile("SWOLF", fmtNum(last.swolf, 1), `am ${fmtDate(new Date(last.date))}, zu wenig für Trend`));

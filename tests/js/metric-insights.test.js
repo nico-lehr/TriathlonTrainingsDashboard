@@ -36,34 +36,31 @@ const insights = (w, all, profile = {}) => { app.__w = app.__fix(w); app.__p = p
 app.__fix = w => ({ ...w, _date: new Date(w._date) });
 const get = (list, id) => list.find(x => x.id === id);
 
-test("Vertikales Verhältnis: Bereich 'eher hoch', aber besser als sonst bei ähnlichem Tempo", () => {
+test("Technik hat persönliche, richtungsneutrale Bereiche nur aus passenden früheren Läufen", () => {
   app.__all = [...RUNS, LATER, TODAY].map(app.__fix);
   const list = insights(TODAY);
   const vr = get(list, "run_vr");
-  assert.strictEqual(vr.valueText, "9,4 %");
-  assert.strictEqual(vr.verdict, "eher hoch");
-  assert.strictEqual(vr.level, "warn");
-  assert.strictEqual(vr.rangeText, "gut: unter 7,5 %");
-  assert.strictEqual(vr.compare.dir, "better");
-  assert.match(vr.compare.baseText, /sonst Ø 9,9 % \(3 Läufe mit ähnlichem Tempo\)/); // nur die 3 langsamen, nicht der spätere
-  assert.strictEqual(vr.chart, "vr");
-  const cad = get(list, "run_cadence");
-  assert.deepStrictEqual([cad.verdict, cad.compare.dir, cad.rangeText], ["mittel", "better", "gut: ab 174 spm"]);
-  const gct = get(list, "run_gct");
-  assert.deepStrictEqual([gct.verdict, gct.compare.dir], ["mittel", "better"]);
-  const hr = get(list, "hr_at_pace");
-  assert.strictEqual(hr.compare.dir, "better"); // 147 statt Ø 151 bei ähnlichem Tempo
-  assert.match(hr.valueText, /\(-4\)/);
+  assert.strictEqual(vr.valueText,"9,4 %");
+  assert.strictEqual(vr.verdict,"deutlich niedriger");
+  assert.strictEqual(vr.compare.dir,"less");
+  assert.match(vr.compare.baseText,/Median 9,9 % · 3 vergleichbare/);
+  assert.strictEqual(vr.chart,"vr");
+  assert.strictEqual(get(list,"run_cadence").compare.dir,"more");
+  assert.strictEqual(get(list,"run_gct").compare.dir,"less");
+  const hr = get(list,"hr_at_pace");
+  assert.strictEqual(hr.compare.dir,"less");
+  assert.match(hr.valueText,/\(-4\)/);
 });
 
-test("Ohne genug ähnliche Läufe: Vergleich mit allen, als 'Tempo unterschiedlich' markiert; ohne frühere gar keiner", () => {
-  app.__all = [...RUNS, TODAY].map(app.__fix);
-  const fast = { ...TODAY, pace_min_per_km: "6:30" };
-  const vr = get(insights(fast), "run_vr");
-  assert.match(vr.compare.baseText, /letzte 5 Läufe, Tempo unterschiedlich/);
-  assert.strictEqual(get(insights(fast), "hr_at_pace"), undefined);
-  app.__all = [TODAY].map(app.__fix);
-  assert.strictEqual(get(insights(TODAY), "run_vr").compare, null);
+test("Kein Rückfall auf unpassendes Tempo oder wenige Einheiten", () => {
+  app.__all = RUNS;
+  const slow = {...TODAY, pace_min_per_km:"7:55",avg_stance_time_ms:311};
+  const item = get(insights(slow),"run_gct");
+  assert.equal(item.scale,null);
+  assert.equal(item.verdict,"Keine Referenz");
+  assert.equal(get(insights(slow),"hr_at_pace"),undefined);
+  app.__all = RUNS.slice(0,2);
+  assert.equal(get(insights(TODAY),"run_vr").compare,null);
 });
 
 test("Pulszone ohne Garmin-Zonen: Garmin-Standard (% der Max-HF) und Abgleich mit dem Plan", () => {
@@ -103,7 +100,7 @@ test("Rad: % FTP, Gleichmäßigkeit und Trittfrequenz", () => {
   assert.match(iF.valueText, /^79 % FTP · 2,40 W\/kg$/);
   assert.strictEqual(iF.verdict, "zügig (Tempo)");
   assert.deepStrictEqual([get(list, "ride_vi").verdict, get(list, "ride_vi").valueText], ["wechselnd", "1,10 (NP ÷ Ø Leistung)"]);
-  assert.deepStrictEqual([get(list, "ride_cadence").verdict, get(list, "ride_cadence").rangeText], ["eher niedrig", "gut: 80–95 U/min"]);
+  assert.deepStrictEqual([get(list, "ride_cadence").verdict, get(list, "ride_cadence").rangeText], ["Keine Referenz", "0 von mindestens 3 vergleichbaren Einheiten"]);
 });
 
 test("Schwimmen: Tempo zur CSS", () => {
@@ -112,8 +109,8 @@ test("Schwimmen: Tempo zur CSS", () => {
   const p = get(insights(swim, null, { swimCss: "1:55" }), "swim_pace");
   assert.strictEqual(p.valueText, "2:08 min/100 m (+13 s zur CSS)");
   assert.strictEqual(p.verdict, "zügig / Ausdauer");
-  // Zugfrequenz: kein allgemeiner Richtwert (Zählweise der Uhr) - ohne frühere Einheiten also gar nichts
-  assert.strictEqual(get(insights({ ...swim, avg_stroke_rate: 28 }, null, {}), "swim_stroke"), undefined);
+  // Zugfrequenz ohne Vergleich nur als Rohwert
+  assert.strictEqual(get(insights({ ...swim, avg_stroke_rate: 28 }, null, {}), "swim_stroke").scale, null);
 });
 
 test("Puls-Drift nur bei gleichmäßigen Einheiten ab 40 min", () => {
@@ -134,14 +131,16 @@ test("KI-Zeilen enthalten Bereich und Vergleich", () => {
   app.__all = [...RUNS, TODAY].map(app.__fix);
   app.__w = app.__fix(TODAY);
   const lines = run("workoutMetricInsightLines(__w, __all, {})");
-  assert.ok(lines.some(l => /Vertikales Verhältnis: 9,4 %; Bereich: eher hoch \(gut: unter 7,5 %\); besser als sonst – sonst Ø 9,9 %/.test(l)), lines.join("\n"));
+  assert.ok(lines.some(l => /Vertikales Verhältnis: 9,4 %.*Median 9,9 %/.test(l)),lines.join("\n"));
+  assert.doesNotMatch(lines.join(" "),/besser als sonst|schlechter als sonst|gut: unter/);
 });
 
 test("Farbbalken: jeder Abschnitt nennt seinen Wertebereich (für Zeigen/Antippen)", () => {
   app.__all = [TODAY].map(app.__fix);
   const texts = id => get(insights(TODAY, null, { maxHr: 190, restingHr: 50 }), id).scale.bands.map(b => b.text);
-  assert.deepStrictEqual(texts("run_vr"), ["sehr gut: unter 6,1 %", "gut: 6,1–7,5 %", "mittel: 7,5–8,7 %", "eher hoch: 8,7–10,2 %", "hoch: ab 10,2 %"]);
-  assert.deepStrictEqual(texts("run_cadence")[0], "niedrig: unter 153 spm");
+  app.__all = RUNS;
+  assert.match(texts("run_vr")[2],/eigenen Bereich: 9,7 %–10,1 %/);
+  assert.match(texts("run_cadence")[0],/unter 158 spm/);
   // Pulszonen: Bereiche in bpm (Garmin-Standard aus Max-HF 190)
   assert.deepStrictEqual(texts("hr_zone")[1], "Zone 2 · locker (Grundlage): 114–132 bpm");
   // Rad: % FTP mit Watt
@@ -180,4 +179,59 @@ test("Trainingsbelastung: TRIMP & Co. mit Skala, Erklärung und Vergleich", () =
   // ohne Max-/Ruhepuls: nichts (keine erfundenen Werte)
   app.athleteProfile = {};
   assert.deepStrictEqual(plain(run("workoutLoadInsights(__w, __all)")), []);
+});
+
+test("311 ms bei 7:55, robuste Streuung, Ausreißer, kürzer ist nicht besser",()=>{
+  app.plannedWorkouts=[];
+  const slow = {...TODAY,pace_min_per_km:"7:55",avg_stance_time_ms:311,avg_step_length_mm:800,avg_balance_pct:50.1,avg_power_w:248};
+  app.__all=[305,310,312,315,500].map((v,i)=>({...slow,file:"a"+i,_date:RUNS[i]._date,avg_stance_time_ms:v}));
+  const list=insights(slow);
+  assert.match(get(list,"run_gct").compare.baseText,/Median 312 ms/);
+  assert.equal(get(list,"run_gct").verdict,"im eigenen Bereich");
+  assert.equal(get(list,"run_step").valueText,"80,0 cm");
+  assert.equal(get(list,"run_balance").valueText,"50,1 %");
+  assert.equal(get(list,"run_power").valueText,"248 W");
+  assert.equal(get(insights({...slow,avg_stance_time_ms:220}),"run_gct").level,"ok");
+  for (const diff of [{duration_min:100},{stream:{grade:Array(50).fill(5)}},{pace_min_per_km:null}]) {
+    assert.equal(get(insights({...slow,...diff}),"run_gct").scale,null);
+  }
+});
+
+test("Gehen aus Messfenstern entfernen, bei unklarer Trennung kein Urteil",()=>{
+  const stream={walk:[],speed:[],gct:[],cad:[]};
+  for(let i=0;i<60;i++){
+    stream.walk.push(i%2);stream.speed.push(i%2?1:2);stream.gct.push(i%2?430:310);stream.cad.push(i%2?90:154);
+  }
+  const w={...TODAY,title:"Laufen und Gehen",stream};
+  const item=get(insights(w),"run_gct");
+  assert.equal(item.value,310);
+  assert.match(item.rangeText,/Nur Laufphasen.*8:20/);
+  assert.equal(get(insights(w),"run_cadence").value,154);
+  assert.match(get(insights({...w,stream:null}),"run_gct").rangeText,/nicht trennbar/);
+});
+
+test("Verlauf nur mit vergleichbarem Tempo und vergleichbarer Steigung",()=>{
+  const t=Array.from({length:120},(_,i)=>i*30);
+  const stream={t,gct:t.map(x=>x<1800?300:325),speed:t.map(()=>3),grade:t.map(()=>0),cad:t.map(()=>155),hr:t.map(()=>145)};
+  const w={...TODAY,duration_min:60,stream};
+  assert.match(get(insights(w),"run_gct").change,/300 → 325 ms.*kein Ermüdungsnachweis/);
+  app.__w=w;
+  assert.match(run("workoutMetricInsightLines(__w,[],{}).join(' ')"),/300 → 325 ms/);
+  stream.grade=t.map(x=>x<1800?0:6);
+  assert.equal(get(insights(w),"run_gct").change,null);
+  assert.equal(get(insights(w),"decoupling"),undefined);
+  stream.grade=null;stream.speed=t.map(x=>x<1800?3:4);
+  assert.equal(get(insights(w),"run_gct").change,null);
+});
+
+test("Rad nur bei ähnlichen Watt und SWOLF nur bei bekannter gleicher Beckenlänge",()=>{
+  for(const [w,id,change] of [
+    [{sport:"Rad",avg_cadence:70,avg_power_w:190},"ride_cadence",{avg_power_w:240}],
+    [{sport:"Schwimmen",pace_min_per_100m:"2:00",avg_swolf:40,pool_length_m:25},"swim_swolf",{pool_length_m:50}]
+  ]){
+    const sample={...w,file:"today",_date:TODAY._date};
+    app.__all=RUNS.map(o=>({...w,file:o.file,_date:o._date}));
+    assert.ok(get(insights(sample),id).scale);
+    assert.equal(get(insights({...sample,...change}),id).scale,null);
+  }
 });

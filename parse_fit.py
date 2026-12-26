@@ -181,7 +181,8 @@ STREAM_TARGET_POINTS = 200  # Downsampling-Ziel je Workout (für Detail-Charts)
 #    mangels Archivdatei als erledigt vermerkt hatte (jetzt: Nachladen von Garmin).
 # 4: Pulszonen der Uhr und Zeit je Zone (hr_zones, FIT 'time_in_zone').
 # 5: Puls am Rundenende und in der anschließenden Erholung.
-PARSER_VERSION = 5
+# 6: Lauf- und Gehphasen, Bodenkontaktbalance und Beckenlänge.
+PARSER_VERSION = 6
 
 MAX_LAPS = 500  # auch lange Schwimmserien mit separaten Pausen
 
@@ -360,6 +361,8 @@ def get_record_stream(path, start_time, sport_raw, laps=None):
                     "grade": vals.get("grade"),
                     "vo": vals.get("vertical_oscillation"),
                     "gct": vals.get("stance_time"),
+                    "balance": vals.get("stance_time_balance"),
+                    "walk": {"walking": 1, "running": 0}.get(vals.get("activity_type")),
                     "vr": vals.get("vertical_ratio"),
                     "sl": vals.get("step_length"),
                 })
@@ -381,7 +384,7 @@ def get_record_stream(path, start_time, sport_raw, laps=None):
         return round(sum(vals) / len(vals), decimals)
 
     out = {"t": [], "hr": [], "speed": [], "dist": [], "alt": [], "power": [],
-           "cad": [], "grade": [], "vo": [], "gct": [], "vr": [], "sl": []}
+           "cad": [], "grade": [], "vo": [], "gct": [], "balance": [], "walk": [], "vr": [], "sl": []}
     for i in range(0, n, bucket_size):
         bucket = records[i:i + bucket_size]
         dist_vals = [r["dist"] for r in bucket if r["dist"] is not None]
@@ -392,6 +395,8 @@ def get_record_stream(path, start_time, sport_raw, laps=None):
         out["alt"].append(avg_key(bucket, "alt", 1))
         out["power"].append(round(avg_key(bucket, "power", 6)) if avg_key(bucket, "power", 6) is not None else None)
         out["cad"].append(avg_key(bucket, "cad", 0))
+        out["balance"].append(avg_key(bucket, "balance", 2))
+        out["walk"].append(1 if any(p.get("walk") == 1 for p in bucket) else avg_key(bucket, "walk", 0))
         out["grade"].append(avg_key(bucket, "grade", 1))
         out["vo"].append(avg_key(bucket, "vo", 1))
         out["gct"].append(round(avg_key(bucket, "gct", 6)) if avg_key(bucket, "gct", 6) is not None else None)
@@ -596,6 +601,8 @@ def main():
             "avg_stance_time_ms": fields.get("avg_stance_time"),
             "avg_stance_time_pct": fields.get("avg_stance_time_percent"),
             "avg_vertical_ratio_pct": fields.get("avg_vertical_ratio"),
+            "pool_length_m": fields.get("pool_length"),
+            "avg_balance_pct": fields.get("avg_stance_time_balance"),
             "avg_step_length_mm": fields.get("avg_step_length"),
             "avg_swolf": avg_swolf,
             "best_swolf": best_swolf,

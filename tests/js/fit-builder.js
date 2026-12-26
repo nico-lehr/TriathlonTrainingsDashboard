@@ -43,7 +43,7 @@ function sampleRunFit() {
   const t = s => fitTime(new Date(start.getTime() + s * 1000));
   const records = [];
   for (let s = 0; s <= 1200; s += 10) {
-    records.push({ num: 20, fields: [[253, "uint32", t(s)], [3, "uint8", s < 600 ? 140 : 165], [5, "uint32", s * 300], [73, "uint32", 3000], [4, "uint8", 85]] });
+    records.push({ num: 20, fields: [[253, "uint32", t(s)], [3, "uint8", s < 600 ? 140 : 165], [5, "uint32", s * 300], [73, "uint32", 3000], [4, "uint8", 85], [42,"enum",s < 100 ? 6 : 1], [84,"uint16",5020]] });
   }
   const lap = (from, dur, hr, speed, intensity, trigger) => ({ num: 19, fields: [
     [253, "uint32", t(from + dur)], [2, "uint32", t(from)], [7, "uint32", dur * 1000], [8, "uint32", dur * 1000],
@@ -56,7 +56,7 @@ function sampleRunFit() {
     lap(0, 600, 140, 3, 2, 0),     // warmup, manual
     lap(600, 600, 165, 3.5, 5, 1), // interval, time
     { num: 18, fields: [
-      [253, "uint32", t(1200)], [2, "uint32", t(0)], [5, "enum", 1], [6, "enum", 0],
+      [253, "uint32", t(1200)], [2, "uint32", t(0)], [5, "enum", 1], [6, "enum", 1], [133,"uint16",5020],
       [7, "uint32", 1200000], [8, "uint32", 1200000], [9, "uint32", 390000], [16, "uint8", 152], [17, "uint8", 173],
       [57, "sint8", 21], [58, "sint8", 24], [192, "uint8", 75], [193, "uint8", 70],
     ] },

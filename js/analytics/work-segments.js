@@ -424,6 +424,7 @@ function workView(w, profile) {
   v.max_power_w = null;
   v.avg_stance_time_ms = col("gct", 0);
   v.avg_stance_time_pct = null;
+  v.avg_balance_pct = col("balance", 2);
   v.avg_vertical_ratio_pct = col("vr", 1);
   v.avg_vertical_oscillation_mm = col("vo", 1);
   v.avg_step_length_mm = col("sl", 0);

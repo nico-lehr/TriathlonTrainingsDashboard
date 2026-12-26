@@ -60,6 +60,8 @@ const FIELD_MAP = {
     90:  { name: "avg_stance_time_percent", scale: 100 },
     91:  { name: "avg_stance_time", scale: 10 },
     132: { name: "avg_vertical_ratio", scale: 100 },
+    44:  { name: "pool_length", scale: 100 },
+    133: { name: "avg_stance_time_balance", scale: 100 },
     134: { name: "avg_step_length", scale: 10 },
     168: { name: "training_load_peak", scale: 65536 },
     57:  { name: "avg_temperature" },
@@ -100,6 +102,7 @@ const FIELD_MAP = {
     3:   { name: "heart_rate" },
     4:   { name: "cadence" },
     5:   { name: "distance", scale: 100 },
+    6:   { name: "speed", scale: 1000 },
     7:   { name: "power" },
     9:   { name: "grade", scale: 100 },
     39:  { name: "vertical_oscillation", scale: 10 },
@@ -108,6 +111,7 @@ const FIELD_MAP = {
     73:  { name: "enhanced_speed", scale: 1000 },
     78:  { name: "enhanced_altitude", scale: 5, offset: 500 },
     83:  { name: "vertical_ratio", scale: 100 },
+    42:  { name: "activity_type" },
     84:  { name: "stance_time_balance", scale: 100 },
     85:  { name: "step_length", scale: 10 },
   },
@@ -182,7 +186,7 @@ const SPORT_MAP_DE = { running: "Laufen", cycling: "Rad", swimming: "Schwimmen",
 // fällt sonst auf has_gps zurück (eine Rolle hat nie GPS). Sobald eine
 // MyWhoosh-Datei vorliegt: Rohwert von session.sub_sport prüfen und hier
 // korrigieren/bestätigen.
-const SUB_SPORT_ENUM = { 0: "generic", 5: "spin", 6: "indoor_cycling", 19: "flexibility_training", 20: "strength_training", 26: "cardio_training", 45: "indoor_running", 58: "virtual_activity", 70: "hiit" };
+const SUB_SPORT_ENUM = { 0: "generic", 1: "treadmill", 3: "trail", 5: "spin", 6: "indoor_cycling", 19: "flexibility_training", 20: "strength_training", 26: "cardio_training", 45: "indoor_running", 58: "virtual_activity", 70: "hiit" };
 
 const TRAINING_SUBSPORT_MAP_DE = { flexibility_training: "Flexibilität", strength_training: "Krafttraining", cardio_training: "Cardiotraining" };
 
@@ -382,7 +386,7 @@ function parseFitArrayBuffer(buf) {
 
 
 // Stand des Parsers - muss zu PARSER_VERSION in parse_fit.py passen.
-const FIT_PARSER_VERSION = 5;
+const FIT_PARSER_VERSION = 6;
 const FIT_HR_ZONE_CALC = ["custom", "percent_max_hr", "percent_hrr", "percent_lthr"];
 const FIT_MESG_SESSION = 18;
 
@@ -517,7 +521,7 @@ function buildStream(records, startTime, sportRaw, laps) {
     .map(r => ({
       t: Math.round((r.timestamp.getTime() - startMs) / 100) / 10,
       hr: r.heart_rate ?? null,
-      speed: r.enhanced_speed ?? null,
+      speed: r.enhanced_speed ?? r.speed ?? null,
       dist: r.distance ?? null,
       alt: r.enhanced_altitude ?? r.altitude ?? null,
       power: r.power ?? null,
@@ -525,6 +529,8 @@ function buildStream(records, startTime, sportRaw, laps) {
       grade: r.grade ?? null,
       vo: r.vertical_oscillation ?? null,
       gct: r.stance_time ?? null,
+      balance: r.stance_time_balance ?? null,
+      walk: r.activity_type === 6 ? 1 : r.activity_type === 1 ? 0 : null,
       vr: r.vertical_ratio ?? null,
       sl: r.step_length ?? null,
     }))
@@ -544,7 +550,7 @@ function buildStream(records, startTime, sportRaw, laps) {
     const f = Math.pow(10, decimals);
     return Math.round(avg * f) / f;
   };
-  const out = { t: [], hr: [], speed: [], dist: [], alt: [], power: [], cad: [], grade: [], vo: [], gct: [], vr: [], sl: [] };
+  const out = { t: [], hr: [], speed: [], dist: [], alt: [], power: [], cad: [], grade: [], vo: [], gct: [], balance: [], walk: [], vr: [], sl: [] };
   for (let i = 0; i < n; i += bucketSize) {
     const bucket = pts.slice(i, i + bucketSize);
     const distVals = bucket.map(p => p.dist).filter(v => v != null);
@@ -558,6 +564,8 @@ function buildStream(records, startTime, sportRaw, laps) {
     out.grade.push(avgKey(bucket, "grade", 1));
     out.vo.push(avgKey(bucket, "vo", 1));
     out.gct.push(avgKey(bucket, "gct", 0));
+    out.balance.push(avgKey(bucket, "balance", 2));
+    out.walk.push(bucket.some(p => p.walk === 1) ? 1 : avgKey(bucket, "walk", 0));
     out.vr.push(avgKey(bucket, "vr", 1));
     out.sl.push(avgKey(bucket, "sl", 0));
   }
@@ -718,6 +726,8 @@ function buildWorkoutFromParsed(fname, parsed) {
     avg_stance_time_ms: s.avg_stance_time ?? null,
     avg_stance_time_pct: s.avg_stance_time_percent ?? null,
     avg_vertical_ratio_pct: s.avg_vertical_ratio ?? null,
+    pool_length_m: s.pool_length ?? null,
+    avg_balance_pct: s.avg_stance_time_balance ?? null,
     avg_step_length_mm: s.avg_step_length ?? null,
     avg_swolf: avgSwolf,
     best_swolf: bestSwolf,

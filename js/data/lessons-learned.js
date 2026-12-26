@@ -144,8 +144,8 @@ function buildLessonFacts(w, all = lessonsAll()) {
     const pace = own != null && avg ? (avg - own) / avg : null;
     const dHr = hr != null && v.avg_hr != null ? v.avg_hr - hr : null;
     if (pace != null && dHr != null) {
-      if (pace >= 0.02 && dHr <= 1) verdict = " → effizienter als sonst (schneller bei gleichem/niedrigerem Puls)";
-      else if (pace <= -0.02 && dHr >= 2) verdict = " → zäher als sonst (langsamer trotz höherem Puls)";
+      if (pace >= 0.02 && dHr <= 1) verdict = " → schneller bei ähnlichem oder niedrigerem Puls";
+      else if (pace <= -0.02 && dHr >= 2) verdict = " → langsamer bei höherem Puls";
     }
     facts.push(`Vergleich mit ${cmp.length} ähnlichen früheren Einheiten: ${bits.join(", ")}${verdict}.`);
   });
@@ -153,7 +153,7 @@ function buildLessonFacts(w, all = lessonsAll()) {
   // Einordnung der Messwerte (Puls-Zone, Drift, Kadenz, Leistung, Trainingseffekt ...)
   safe(() => {
     if (typeof workoutMetricInsightLines !== "function") return;
-    workoutMetricInsightLines(w, all).slice(0, 7).forEach(l => facts.push(lessonsClip(l.replace(/^-\s*/, ""), 260)));
+    workoutMetricInsightLines(w, all).filter(l => !l.includes("Keine Referenz")).slice(0, 10).forEach(l => facts.push(lessonsClip(l.replace(/^-\s*/, ""), 260)));
   });
 
   // Negativer Split

@@ -1,78 +1,28 @@
-// Einordnung der Messwerte einer Einheit ("Ist mein Wert gut?"):
-//   1. Richtwert: in welchem Bereich liegt der Wert (allgemeine Bereiche, z. B.
-//      die Farbbereiche von Garmin für die Lauf-Dynamik, Intensität nach FTP/CSS,
-//      Pulszonen wie auf der Garmin-Uhr),
-//   2. Vergleich mit dir selbst: besser oder schlechter als in deinen früheren
-//      Einheiten - wenn möglich nur Einheiten mit ähnlichem Tempo, weil
-//      Schrittfrequenz, Bodenkontaktzeit & Co. stark vom Tempo abhängen,
-//   3. kurze Erklärung + Tipp in einfachen Worten.
-// Genutzt in der Detailansicht (js/components/workout-card.js, unter dem
-// passenden Diagramm) und als Kontext für die KI-Auswertung
-// (js/ai/context-builder.js). Nur Einheiten VOR dieser zählen als "sonst".
-
+// Gemeinsame Einordnung für Dashboard und KI. Nur frühere Einheiten verwenden.
 const MI_DAY_MS = 86400000;
-const MI_BASE_DAYS = 180;   // so weit zurück zählen frühere Einheiten
+const MI_BASE_DAYS = 120;   // so weit zurück zählen frühere Einheiten
 const MI_BASE_MAX = 10;     // höchstens so viele (die jüngsten)
 const MI_BASE_MIN = 3;      // darunter kein Vergleich
 
 const miFmt = (v, d = 0) => Number(v).toLocaleString("de-DE", { minimumFractionDigits: d, maximumFractionDigits: d });
 
-// Bänder: [ab, bis, Stufe, Wort]. Stufen great/good/ok/warn/bad (Bewertung)
-// oder i1..i5 (nur Intensität - weder gut noch schlecht).
+// Persönliche Streuung statt Techniknoten. Auflösung in den Roh-Einheiten.
+// Die Mindestbreiten dienen der Anzeige, sie sind keine Sollwerte.
+function miDef(label, key, unit, dec, noise, stream, explain, scale = 1) {
+  return { label, key, unit, dec, noise, stream, explain, scale };
+}
 const MI_DEFS = {
-  run_cadence: {
-    label: "Schrittfrequenz", key: "avg_cadence", unit: "spm", dec: 0, better: "higher", noise: 2, pace: true,
-    bands: [[130, 153, "bad", "niedrig"], [153, 164, "warn", "eher niedrig"], [164, 174, "ok", "mittel"], [174, 184, "good", "gut"], [184, 200, "great", "sehr hoch"]],
-    explain: "Schritte pro Minute. Mehr, dafür kürzere Schritte landen näher unter dem Körper – das schont Knie und Schienbein und senkt das Auf und Ab. Bei lockerem Tempo ist die Frequenz von Natur aus etwas niedriger.",
-    tip: v => v < 170
-      ? "Bei lockeren Läufen 5 % mehr Schritte probieren (z. B. von 160 auf 168) – am einfachsten mit dem Metronom der Uhr. Höchstens 5–10 % auf einmal steigern."
-      : "Passt gut. Achte darauf, die Frequenz auch am Ende langer Läufe zu halten, wenn die Beine müde werden.",
-  },
-  run_gct: {
-    label: "Bodenkontaktzeit", key: "avg_stance_time_ms", unit: "ms", dec: 0, better: "lower", noise: 5, pace: true,
-    bands: [[190, 218, "great", "sehr kurz"], [218, 249, "good", "kurz"], [249, 278, "ok", "mittel"], [278, 309, "warn", "eher lang"], [309, 340, "bad", "lang"]],
-    explain: "Wie lange dein Fuß bei jedem Schritt am Boden ist. Kürzer heißt meist: elastischer, sparsamer Schritt. Bei langsamem Tempo wird sie automatisch länger.",
-    tip: () => "Lauf-ABC (Skippings, Fußgelenksarbeit), Seilspringen und eine etwas höhere Schrittfrequenz verkürzen die Bodenkontaktzeit.",
-  },
-  run_vr: {
-    label: "Vertikales Verhältnis", key: "avg_vertical_ratio_pct", unit: "%", dec: 1, better: "lower", noise: 0.2, pace: true,
-    bands: [[4.8, 6.1, "great", "sehr gut"], [6.1, 7.5, "good", "gut"], [7.5, 8.7, "ok", "mittel"], [8.7, 10.2, "warn", "eher hoch"], [10.2, 11.6, "bad", "hoch"]],
-    explain: "Wie viel deiner Kraft nach oben statt nach vorne geht: das Auf und Ab geteilt durch die Schrittlänge. Niedriger heißt mehr Vortrieb pro Schritt. Bei lockerem Tempo ist der Wert meist etwas höher.",
-    tip: v => v >= 8.7
-      ? "Höhere Schrittfrequenz hilft am meisten (kürzere Schritte = weniger Hüpfen). Dazu aufrecht laufen, Blick nach vorn, „leise“ aufsetzen statt nach oben abzudrücken. Kräftige Waden und ein stabiler Rumpf helfen ebenfalls."
-      : "Gut. Behalte die Schrittfrequenz bei – sie hält das Verhältnis niedrig.",
-  },
-  run_vo: {
-    label: "Vertikale Oszillation", key: "avg_vertical_oscillation_mm", unit: "cm", dec: 1, scale: 0.1, better: "lower", noise: 3, pace: true,
-    bands: [[47, 64, "great", "sehr gering"], [64, 82, "good", "gering"], [82, 98, "ok", "mittel"], [98, 116, "warn", "eher hoch"], [116, 133, "bad", "hoch"]],
-    explain: "Wie stark du bei jedem Schritt auf und ab „hüpfst“. Weniger Hüpfen spart Kraft – zu flach (schlurfen) ist aber auch nicht das Ziel.",
-    tip: () => "Kürzere, schnellere Schritte und eine leichte Vorlage aus dem Sprunggelenk senken das Hüpfen.",
-  },
-  ride_cadence: {
-    label: "Trittfrequenz", key: "avg_cadence", unit: "U/min", dec: 0, better: null, noise: 3,
-    bands: [[50, 70, "warn", "niedrig"], [70, 80, "ok", "eher niedrig"], [80, 96, "good", "gut"], [96, 106, "ok", "hoch"], [106, 120, "warn", "sehr hoch"]],
-    explain: "Kurbelumdrehungen pro Minute. Für Triathlon sind 85–95 ein guter Bereich: das schont die Muskeln für den Lauf danach. Am Berg sinkt sie natürlich.",
-    tip: v => v < 80
-      ? "Etwas leichtere Gänge wählen und runder treten – das spart Kraft für das Laufen danach."
-      : v > 100 ? "Sehr hohe Frequenz kostet Puls. Bei langen Fahrten einen Gang schwerer probieren."
-      : "Passt gut für Triathlon.",
-  },
-  swim_swolf: {
-    label: "SWOLF", key: "avg_swolf", unit: "", dec: 0, better: "lower", noise: 1,
-    bands: [[25, 35, "great", "sehr gut"], [35, 43, "good", "gut"], [43, 51, "ok", "mittel"], [51, 61, "warn", "eher hoch"], [61, 75, "bad", "hoch"]],
-    note: "Richtwert für ein 25-m-Becken",
-    explain: "Züge plus Sekunden für eine Bahn. Niedriger heißt: schneller UND mit weniger Zügen – also effizienter. Hängt von der Beckenlänge ab, am besten mit dir selbst vergleichen.",
-    tip: () => "Lang machen und gleiten: pro Bahn 1–2 Züge weniger versuchen, ohne langsamer zu werden. Technik-Übungen wie Abschlagschwimmen helfen.",
-  },
-  swim_stroke: {
-    label: "Zugfrequenz", key: "avg_stroke_rate", unit: "Züge/min", dec: 0, better: null, noise: 2,
-    bands: null, // je nach Zählweise der Uhr sehr unterschiedlich - nur mit dir selbst vergleichen
-    explain: "Wie viele Armzüge du pro Minute machst (die Uhr zählt meist nur den Arm, an dem sie sitzt). Zu langsam heißt oft zu langes Gleiten mit Stillstand, zu schnell oft kurze, wirkungslose Züge.",
-    tip: () => "Gleichmäßiger Rhythmus ist wichtiger als die Zahl. Für das Freiwasser hilft eine etwas höhere Frequenz.",
-  },
+  run_cadence: miDef("Schrittfrequenz", "avg_cadence", "spm", 0, 2, "cad", "Die Schrittzahl hängt von Tempo, Schrittlänge und Gelände ab. Es gibt keine universelle Zielfrequenz."),
+  run_gct: miDef("Bodenkontaktzeit", "avg_stance_time_ms", "ms", 0, 5, "gct", "Bei langsamem Tempo bleibt der Fuß meist länger am Boden. Eine kürzere Kontaktzeit allein belegt keine bessere Laufökonomie."),
+  run_vr: miDef("Vertikales Verhältnis", "avg_vertical_ratio_pct", "%", 1, 0.2, "vr", "Vertikale Bewegung geteilt durch Schrittlänge. Bei kürzeren Schritten steigt der Wert auch ohne mehr Bewegung nach oben."),
+  run_vo: miDef("Vertikale Oszillation", "avg_vertical_oscillation_mm", "cm", 1, 3, "vo", "Auf und Ab pro Schritt. Körperbau, Tempo und Messposition beeinflussen den Wert.", 0.1),
+  run_step: miDef("Schrittlänge", "avg_step_length_mm", "cm", 1, 20, "sl", "Tempo, Körpergröße und Schrittfrequenz beeinflussen die Länge. Verglichen werden nur deine eigenen Läufe.", 0.1),
+  run_balance: miDef("Bodenkontaktbalance", "avg_balance_pct", "%", 1, 0.5, "balance", "Anteil laut Sensor. Eine Abweichung kann auch durch Kurven oder einen geneigten Weg entstehen. Aus ihr lässt sich keine Verletzung ableiten."),
+  run_power: miDef("Laufleistung", "avg_power_w", "W", 0, 5, "power", "Laufwatt hängen auch von Gewicht, Wind, Steigung und Sensor ab. Bei einem Gerätewechsel sind Vergleiche eingeschränkt."),
+  ride_cadence: miDef("Trittfrequenz", "avg_cadence", "U/min", 0, 3, "cad", "Gangwahl, Widerstand und Steigung bestimmen den Rhythmus mit. Verglichen werden Fahrten bei ähnlicher Leistung."),
+  swim_swolf: miDef("SWOLF", "avg_swolf", "", 1, 1, null, "Sekunden plus Züge pro Bahn. Abstoß, Schwimmstil und Bahnlänge beeinflussen den Wert. Die Uhr erkennt den Stil nicht zuverlässig."),
+  swim_stroke: miDef("Zugfrequenz", "avg_stroke_rate", "Züge/min", 0, 2, null, "Tempo, Stil und die Zählweise der Uhr beeinflussen den Wert."),
 };
-
-const MI_LEVEL_WORD = { great: "sehr gut", good: "gut", ok: "mittel", warn: "ausbaufähig", bad: "verbesserungswürdig" };
 
 function miBand(bands, v) {
   for (const b of bands) if (v < b[1]) return b;
@@ -102,24 +52,12 @@ function miScale(bands, v, fmt, opts = {}) {
   };
 }
 
-// Text eines Bereichs: "6,1–7,4 %"
-function miRangeText(def, lo, hi) {
-  const s = def.scale || 1, d = def.dec, step = d ? Math.pow(10, -d) : 1;
-  return `${miFmt(lo * s, d)}–${miFmt((hi - step / s) * s, d)}${def.unit ? (def.unit === "%" ? " %" : " " + def.unit) : ""}`;
-}
-
 function miUnit(def) {
   return def.unit ? " " + def.unit : "";
 }
 
 function miValueText(def, v) {
   return `${miFmt(v * (def.scale || 1), def.dec)}${miUnit(def)}`;
-}
-
-// Farbbalken-Grenzen eines Werts aus MI_DEFS: "6,1–7,5 %", "unter 6,1 %"
-function miDefScale(def, v) {
-  const n = x => miFmt(x * (def.scale || 1), def.dec);
-  return miScale(def.bands, v, x => miValueText(def, x), { span: (lo, hi) => `${n(lo)}–${n(hi)}${miUnit(def)}` });
 }
 
 function miPaceSec(w) {
@@ -188,40 +126,142 @@ function miCompare(def, v, base, w, simWord) {
   return { dir: good ? "better" : "worse", delta: diff, text: good ? "besser als sonst" : "schlechter als sonst", baseText };
 }
 
-function miFromDef(id, w, all) {
-  const def = MI_DEFS[id];
-  const v = w[def.key];
-  if (v == null || !isFinite(v)) return null;
-  const base = miBaseline(w, all, o => (o[def.key] != null && isFinite(o[def.key]) ? o[def.key] : null), { pace: def.pace });
-  if (!def.bands) {
-    const compare = miCompare(def, v, base, w);
-    if (!compare) return null; // ohne Richtwert und ohne Vergleich gibt es nichts einzuordnen
-    return { id, label: def.label, value: v, valueText: miValueText(def, v), level: "ok", verdict: null, rangeText: def.note || null,
-      scale: null, compare, explain: def.explain, tip: def.tip(v) };
-  }
-  const band = miBand(def.bands, v);
-  const gut = def.bands.filter(b => b[2] === "good" || b[2] === "great");
-  const goodRange = gut.length ? miRangeText(def, Math.min(...gut.map(b => b[0])), Math.max(...gut.map(b => b[1]))) : null;
-  const goodTxt = def.better === "lower" && gut.length ? `gut: unter ${miValueText(def, Math.max(...gut.map(b => b[1])))}`
-    : def.better === "higher" && gut.length ? `gut: ab ${miValueText(def, Math.min(...gut.map(b => b[0])))}`
-    : goodRange ? `gut: ${goodRange}` : null;
-  return {
-    id, label: def.label, value: v, valueText: miValueText(def, v),
-    level: band[2], verdict: band[3],
-    rangeText: [goodTxt, def.note].filter(Boolean).join(" · "),
-    scale: miDefScale(def, v),
-    compare: miCompare(def, v, base, w),
-    explain: def.explain, tip: def.tip(v),
-  };
+function miMedian(values) {
+  const a = [...values].sort((a,b) => a-b), mid = Math.floor(a.length / 2);
+  return a.length % 2 ? a[mid] : (a[mid-1] + a[mid]) / 2;
 }
 
-// Was war an diesem Tag geplant? -> "leicht" | "mittel" | "hart" | null
-function miPlannedIntensity(w) {
+function miTerrain(w) {
+  const grades = w.stream?.grade?.filter(Number.isFinite) || [];
+  if (grades.length >= 10) {
+    const mean = a => a.reduce((x,y) => x+y,0) / a.length;
+    return { slope:mean(grades), rough:mean(grades.map(Math.abs)), source:"Steigung" };
+  }
+  if (!w._work && w.distance_km > 0 && Number.isFinite(w.elevation_gain_m)) {
+    return { slope:0, rough:w.elevation_gain_m / w.distance_km / 10, source:"Anstieg/km" };
+  }
+  return null;
+}
+
+function miTerrainText(w) {
+  const t = miTerrain(w);
+  if (!t) return "Steigung unbekannt";
+  return t.source === "Steigung" ? "Ø Steigung " + miFmt(t.slope,1) + " %" : miFmt(t.rough*10,1) + " Höhenmeter/km";
+}
+
+function miSimilarTerrain(a,b) {
+  return !a || !b ? a === b : a.source === b.source &&
+    Math.abs(a.slope-b.slope) <= 1 && Math.abs(a.rough-b.rough) <= 1;
+}
+
+// Markierte Gehabschnitte einschließlich gemischter Messfenster auslassen.
+// Bei bekannten Lauf-Geh-Einheiten ohne Trennsignal keine Technikskala.
+function miTechniqueView(w) {
+  const s = w.stream;
+  const plan = miPlan(w);
+  const text = [w.title, plan?.title, plan?.description, JSON.stringify(plan?.steps)].join(" ");
+  const mixed = /gehpaus|lauf[- /]+geh|laufen und gehen|run.walk|im Wechsel.*gehen/i.test(text)
+    || (plan?.steps || []).some(x => /\bgehen\b/i.test(JSON.stringify(x)));
+  const walking = s?.walk?.includes(1);
+  if (!walking && !mixed) return w;
+  if (!walking && mixed && !s?.walk?.includes(0)) return {...w, _mixed:true};
+  const indices = [];
+  s?.walk?.forEach((x,i) => { if (x === 0 && s.speed?.[i] > 0) indices.push(i); });
+  if (indices.length < 10) return {...w, _mixed:true};
+  const mean = key => {
+    const vals = indices.map(i => s[key]?.[i]).filter(v => Number.isFinite(v) && v > 0);
+    return vals.length >= indices.length / 2 ? vals.reduce((a,b) => a+b,0) / vals.length : null;
+  };
+  const v = {...w, _runningOnly:true, pace_min_per_km:secondsToPace(1000/mean("speed")),
+    stream:{...s, grade:indices.map(i => s.grade?.[i])}};
+  for (const [id,d] of Object.entries(MI_DEFS)) if (id.startsWith("run_")) v[d.key] = mean(d.stream);
+  return v;
+}
+
+function miTechniquePeers(w, all, sport) {
+  const ride = sport === "Rad", swim = sport === "Schwimmen";
+  const pace = miSimilarPace(w), terrain = miTerrain(w);
+  const intensity = miPlan(w)?.intensity;
+  if (!w._date || w._mixed || (ride ? !(w.avg_power_w > 0) : !pace) ||
+      (swim && (!(w.pool_length_m > 0) || w.sub_sport === "Freiwasser"))) return [];
+  return all.filter(o => o && o.sport === w.sport && !o.is_summary && o._date < w._date &&
+    w._date-o._date <= MI_DAY_MS * MI_BASE_DAYS && (!w.file || w.file !== o.file) &&
+    (typeof sameComparisonGroup !== "function" || sameComparisonGroup(w,o)) &&
+    (typeof sameWorkKind !== "function" || sameWorkKind(w,o)))
+    .sort((a,b) => b._date-a._date)
+    .map(o => sport === "Laufen" ? miTechniqueView(o) : o)
+    .filter(o => {
+      const other = miPlan(o)?.intensity;
+      if (o._mixed || (intensity && other && intensity !== other)) return false;
+      if (w.duration_min && o.duration_min && Math.abs(o.duration_min/w.duration_min-1) > 0.35) return false;
+      if (swim) return pace(o) && o.pool_length_m === w.pool_length_m && o.sub_sport === w.sub_sport;
+      if (!miSimilarTerrain(terrain, miTerrain(o))) return false;
+      return ride ? Math.abs(o.avg_power_w/w.avg_power_w-1) <= 0.07 : pace(o);
+    });
+}
+
+function miFromDef(id,w,peers) {
+  const def = MI_DEFS[id], v = w[def.key];
+  const valid = x => Number.isFinite(x) && x > 0 && (id !== "run_balance" || x < 100);
+  if (!valid(v)) return null;
+  const values = peers.map(o => o[def.key]).filter(valid).slice(0, MI_BASE_MAX);
+  const n = values.length;
+  const item = {id, label:def.label, value:v, valueText:miValueText(def,v), explain:def.explain,
+    level:"i1", verdict:"Keine Referenz", scale:null, compare:null,
+    rangeText:w._mixed ? "Laufen und Gehen nicht trennbar" : n + " von mindestens " + MI_BASE_MIN + " vergleichbaren Einheiten"};
+  if (w._wholePhases) item.rangeText = "Gesamtwert mit Nebenphasen";
+  else if (id.startsWith("swim_")) item.rangeText += w.pool_length_m > 0 ? " · " + w.pool_length_m + " m pro Bahn" : " · Bahnlänge unbekannt";
+  if (n < MI_BASE_MIN) return item;
+  const center = miMedian(values);
+  const width = Math.max(def.noise, 2 * miMedian(values.map(x => Math.abs(x-center))));
+  const delta = v-center;
+  const words = ["deutlich niedriger","niedriger","im eigenen Bereich","höher","deutlich höher"];
+  const precision = 10 ** def.dec * def.scale;
+  const cuts = [-3,-2,-1,1,2,3].map(x => Math.round((center+x*width)*precision)/precision);
+  const bands = words.map((word,i) => [cuts[i],cuts[i+1],i===2?"personal":"ok",word]);
+  const band = miBand(bands,Math.round(v*precision)/precision);
+  const fmt = x => miValueText(def,x);
+  return {...item, level:band[2], verdict:band[3], scale:miScale(bands,v,fmt),
+    rangeText:`Persönlicher Bereich ${fmt(cuts[2])} bis unter ${fmt(cuts[3])}${id.startsWith("swim_") ? " · "+w.pool_length_m+" m pro Bahn" : ""}`,
+    compare:{dir:delta===0?"same":delta>0?"more":"less", delta,
+      text:(delta>0?"+":"")+(def.unit === "%" ? miFmt(delta,def.dec)+" Prozentpunkte" : fmt(delta)), baseText:`Median ${fmt(center)} · ${n} vergleichbare Einheiten`},
+    tip:"Der Bereich beruht auf deiner üblichen Streuung. Abweichungen sind keine Techniknoten."};
+}
+
+function miIntervals(w) {
+  return w._wholePhases || w._work?.mode === "interval" && w._work.segments?.length !== 1;
+}
+
+// Gleich schnelle Abschnitte im ersten und letzten Drittel, keine Pausen.
+function miRunChange(w) {
+  const s = w.stream;
+  if (!s?.t?.length || !s.gct || !s.speed || w._mixed || w._runningOnly || miIntervals(w) || !(w.duration_min >= 30)) return null;
+  const points = s.t.map((t,i) => ({t,g:s.gct[i],v:s.speed[i],c:s.cad?.[i],grade:s.grade?.[i]}))
+    .filter(p => p.v > 0 && p.g > 0);
+  if (points.length < 40) return null;
+  const begin = points[0].t, span = points.at(-1).t-begin;
+  if (span < 1500) return null;
+  const speed = miMedian(points.map(p => p.v));
+  const steady = points.filter(p => Math.abs(p.v/speed-1) <= 0.05);
+  if (steady.length < points.length*0.7) return null;
+  const a = steady.filter(p => p.t <= begin+span/3), b = steady.filter(p => p.t >= begin+2*span/3);
+  if (Math.min(a.length,b.length) < 10) return null;
+  const terrain = rows => miTerrain({stream:{grade:rows.map(p => p.grade)}});
+  if (!miSimilarTerrain(terrain(a),terrain(b))) return null;
+  const med = (rows,key) => Math.round(miMedian(rows.map(p => p[key])));
+  const cad = [...a,...b].every(p => p.c > 0) ? ` · Kadenz ${med(a,"c")} → ${med(b,"c")} spm` : "";
+  return `Erstes → letztes Drittel bei ähnlichem Tempo · ${med(a,"g")} → ${med(b,"g")} ms${cad}${terrain(a) ? "" : " · Steigung unbekannt"}. Allein kein Ermüdungsnachweis.`;
+}
+
+function miPlan(w) {
   if (!w._date || typeof plannedWorkouts === "undefined" || typeof localDateStr !== "function") return null;
   const key = localDateStr(w._date);
   const plans = plannedWorkouts.filter(x => x.date === key && x.sport === w.sport && x.status !== "uebersprungen");
-  if (plans.length !== 1 || w._work) return null;
-  return plans[0].intensity || null;
+  return plans.length === 1 ? plans[0] : null;
+}
+
+function miPlannedIntensity(w) {
+  return w._work ? null : miPlan(w)?.intensity || null;
 }
 
 // Puls in Zonen - dieselben Zonen wie auf der Garmin-Uhr (hrZoneTable in
@@ -272,35 +312,36 @@ function miHrZone(w, profile, all) {
 }
 
 // Puls bei ähnlichem Tempo (Laufen/Schwimmen) bzw. ähnlicher Leistung (Rad):
-// niedriger = fitter bzw. sparsamer unterwegs.
+// Unterschiede sind beschreibend, kein Fitnessurteil.
 function miHrAtPace(w, all) {
   if (!w.avg_hr) return null;
   const g = typeof sportGroup === "function" ? sportGroup(w.sport) : w.sport;
   let similar = null, simWord = "ähnlichem Tempo";
   const power = w.normalized_power_w ?? w.avg_power_w;
   if (g === "Rad" && power) {
-    similar = o => { const p = o.normalized_power_w ?? o.avg_power_w; return p != null && Math.abs(p - power) <= power * 0.07; };
+    const key = w.normalized_power_w ? "normalized_power_w" : "avg_power_w";
+    similar = o => o[key] > 0 && Math.abs(o[key] - power) <= power * 0.07 &&
+      (!w.duration_min || !o.duration_min || Math.abs(o.duration_min/w.duration_min-1) <= 0.35);
     simWord = "ähnlicher Leistung";
-  } else if (g === "Laufen" || (g === "Rad" && !(typeof isIndoorRide === "function" && isIndoorRide(w)))) {
-    similar = miSimilarPace(w);
+  } else if (g === "Laufen") {
+    const pace = miSimilarPace(w), terrain = miTerrain(w);
+    similar = pace && (o => pace(o) && miSimilarTerrain(terrain,miTerrain(o)) &&
+      (!w.duration_min || !o.duration_min || Math.abs(o.duration_min/w.duration_min-1) <= 0.35) &&
+      (g !== "Laufen" || miTechniqueView(o) === o));
   }
   if (!similar) return null;
   // Puls nur mit gleichartigen Einheiten vergleichen (kurze Intervalle: der
   // Puls erreicht seinen Endwert gar nicht erst).
   const base = miBaseline(w, all, o => ((typeof sameWorkKind !== "function" || sameWorkKind(w, o)) && o.avg_hr) || null, { similar });
   if (!base) return null;
-  const def = { unit: "bpm", dec: 0, better: "lower", noise: 2 };
+  const def = { unit: "bpm", dec: 0, better: null, noise: 2 };
   const cmp = miCompare(def, w.avg_hr, base, w, simWord);
   const diff = Math.round(w.avg_hr) - Math.round(base.avg); // passt zu den gezeigten, gerundeten Werten
   return {
     id: "hr_at_pace", label: g === "Rad" && power ? "Puls bei ähnlicher Leistung" : "Puls bei ähnlichem Tempo",
     value: w.avg_hr, valueText: `Ø ${Math.round(w.avg_hr)} bpm (${diff > 0 ? "+" : ""}${diff})`,
-    level: cmp.dir === "better" ? "good" : cmp.dir === "worse" ? "warn" : "ok", verdict: null,
-    rangeText: null, scale: null, compare: cmp,
-    explain: "Wie hoch dein Puls bei gleichem Tempo bzw. gleicher Leistung war. Sinkt er mit der Zeit, wirst du fitter. Hitze, wenig Schlaf, Stress oder ein Infekt treiben ihn nach oben.",
-    tip: cmp.dir === "worse"
-      ? "Ein höherer Puls als sonst ist oft ein Zeichen für Müdigkeit, Hitze oder wenig Trinken – heute lieber etwas ruhiger machen."
-      : "Gutes Zeichen für deine Form.",
+    level:"ok", verdict:null, rangeText:null, scale:null, compare:cmp,
+    explain:"Temperatur, Dauer, Tagesform und Flüssigkeit beeinflussen den Puls. Ein einzelner Unterschied belegt keine Formänderung.",
   };
 }
 
@@ -311,16 +352,18 @@ function miDecoupling(w) {
   if (!s || !Array.isArray(s.t) || !Array.isArray(s.hr) || !w.duration_min || w.duration_min < 40) return null;
   const g = typeof sportGroup === "function" ? sportGroup(w.sport) : w.sport;
   if (g !== "Laufen" && g !== "Rad") return null;
-  if (miPlannedIntensity(w) === "hart") return null;
+  if (miPlan(w)?.intensity === "hart" || miIntervals(w) || s.walk?.includes(1)) return null;
+  if (g === "Laufen" && miTechniqueView(w)._mixed) return null;
   const usePower = g === "Rad" && Array.isArray(s.power) && s.power.filter(v => v != null).length > s.t.length * 0.5;
+  if (g === "Rad" && !usePower) return null;
   const out = usePower ? s.power : s.speed;
   if (!Array.isArray(out)) return null;
   const pts = [];
-  const startT = s.t[0] + (s.t[s.t.length - 1] - s.t[0]) * 0.1; // ersten 10 % = Einlaufen/-fahren
+  const startT = w._work ? s.t[0] : s.t[0] + (s.t[s.t.length - 1] - s.t[0]) * 0.1; // ersten 10 % = Einlaufen/-fahren
   for (let i = 0; i < s.t.length; i++) {
     const o = out[i], h = s.hr[i];
     if (s.t[i] < startT || o == null || h == null || h < 60 || (usePower ? o < 30 : o < 1)) continue;
-    pts.push({ o, h });
+    pts.push({ o, h, grade:s.grade?.[i], t:s.t[i] });
   }
   if (pts.length < 40) return null;
   const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
@@ -328,21 +371,24 @@ function miDecoupling(w) {
   const cv = Math.sqrt(mean(outs.map(o => (o - avgO) ** 2))) / avgO;
   if (cv > (usePower ? 0.35 : 0.2)) return null; // Intervalle/Stopps: Drift sagt nichts
   const half = Math.floor(pts.length / 2);
+  if (pts.at(-1).t-pts[0].t < 1800 || Math.abs(mean(outs.slice(0,half))/mean(outs.slice(half))-1) > 0.05) return null;
+  const grade = rows => miTerrain({stream:{grade:rows.map(p => p.grade)}});
+  if (!usePower && !miSimilarTerrain(grade(pts.slice(0,half)),grade(pts.slice(half)))) return null;
   const ef = arr => mean(arr.map(p => p.o)) / mean(arr.map(p => p.h));
   const ef1 = ef(pts.slice(0, half)), ef2 = ef(pts.slice(half));
   const pct = (ef1 - ef2) / ef1 * 100;
-  const bands = [[-10, 5, "good", "stabil"], [5, 10, "ok", "leichte Drift"], [10, 25, "warn", "deutliche Drift"]];
+  const bands = [[-15,-5,"ok","negative Drift"],[-5, 5, "i2", "stabil"], [5, 10, "ok", "leichte Drift"], [10, 25, "warn", "deutliche Drift"]];
   const v = Math.max(-10, Math.min(24.9, pct));
   const band = miBand(bands, v);
   return {
     id: "decoupling", label: "Puls-Drift", value: pct, valueText: `${pct >= 0 ? "+" : ""}${miFmt(pct, 1)} %`,
     level: band[2], verdict: band[3],
-    rangeText: "gut: unter 5 %",
+    rangeText: "Orientierung bei gleichmäßiger Belastung",
     scale: miScale(bands, v, x => `${miFmt(x, 0)} %`, { span: (lo, hi) => `${miFmt(lo, 0)}–${miFmt(hi, 0)} %` }), compare: null,
-    explain: `Wie stark dein Puls in der zweiten Hälfte steigt, obwohl ${usePower ? "die Leistung" : "das Tempo"} gleich bleibt. Unter 5 % zeigt eine gute Ausdauerbasis. Zu schnelles Angehen, Hitze oder zu wenig Trinken erhöhen die Drift.`,
+    explain: `Wie stark dein Puls in der zweiten Hälfte steigt, obwohl ${usePower ? "die Leistung" : "das Tempo"} gleich bleibt. Die Grenzen sind Näherungswerte. Zu schnelles Angehen, Hitze oder zu wenig Trinken erhöhen die Drift.`,
     tip: pct >= 5
       ? "Ruhiger anfangen und unterwegs trinken. Viele lockere, lange Einheiten verbessern die Ausdauerbasis – dann sinkt die Drift."
-      : "Starke Ausdauerbasis für diese Dauer und dieses Tempo.",
+      : "Vergleiche ähnliche Dauer, Temperatur und Belastung.",
   };
 }
 
@@ -364,7 +410,7 @@ function miRidePower(w, profile) {
       id: "ride_if", label: "Intensität (% FTP)", value: iF,
       valueText: `${Math.round(iF * 100)} % FTP${kg && ap ? ` · ${miFmt(ap / kg, 2)} W/kg` : ""}`,
       level: band[2], verdict: band[3], plan,
-      rangeText: "Grundlage: unter 75 % · Triathlon-Renntempo meist 70–85 %",
+      rangeText: "Orientierung anhand deiner Rad-FTP",
       scale: miScale(bands, Math.min(1.29, Math.max(0.4, iF)), x => `${Math.round(x * 100)} % FTP (${Math.round(x * ftp)} W)`,
         { span: (lo, hi) => `${Math.round(lo * 100)}–${Math.round(hi * 100)} % FTP (${Math.round(lo * ftp)}–${Math.round(hi * ftp)} W)` }), compare: null,
       explain: "Wie hart die Fahrt war, gemessen an deiner FTP (der Leistung, die du etwa eine Stunde halten kannst). Für eine Mitteldistanz fährt man meist 75–83 % FTP, damit der Lauf danach noch geht.",
@@ -373,16 +419,15 @@ function miRidePower(w, profile) {
   }
   if (np && ap && ap > 0) {
     const vi = np / ap;
-    const bands = [[1, 1.05, "good", "sehr gleichmäßig"], [1.05, 1.1, "ok", "gleichmäßig"], [1.1, 1.2, "warn", "wechselnd"], [1.2, 1.5, "bad", "sehr unruhig"]];
+    const bands = [[1, 1.05, "ok", "sehr gleichmäßig"], [1.05, 1.1, "ok", "gleichmäßig"], [1.1, 1.2, "i1", "wechselnd"], [1.2, 1.5, "i1", "stark wechselnd"]];
     const v = Math.min(1.49, vi);
     const band = miBand(bands, v);
     list.push({
       id: "ride_vi", label: "Gleichmäßigkeit", value: vi, valueText: `${miFmt(vi, 2)} (NP ÷ Ø Leistung)`,
       level: band[2], verdict: band[3],
-      rangeText: "für Triathlon ideal: unter 1,05",
+      rangeText: "abhängig von Streckenprofil und Trainingsziel",
       scale: miScale(bands, v, x => miFmt(x, 2)), compare: null,
       explain: "Wie gleichmäßig du getreten hast. 1,00 heißt völlig gleichmäßig. Im Triathlon spart gleichmäßiges Fahren Kraft für den Lauf. Bei Intervallen oder im Hügelland ist ein höherer Wert normal.",
-      tip: vi >= 1.1 ? "An Anstiegen nicht „draufdrücken“ und bergab weitertreten – so wird die Fahrt gleichmäßiger." : "Sehr gut eingeteilt.",
     });
   }
   return list;
@@ -393,11 +438,12 @@ function miSwimPace(w, all, profile) {
   const sec = w.pace_min_per_100m ? paceToSeconds(w.pace_min_per_100m) : null;
   if (sec == null) return null;
   const css = profile && profile.swimCss ? paceToSeconds(String(profile.swimCss)) : null;
-  const base = miBaseline(w, all, o => (o.pace_min_per_100m ? paceToSeconds(o.pace_min_per_100m) : null));
-  const cmpDef = { unit: "", dec: 0, better: "lower", noise: 2 };
+  const base = miBaseline(w, all.filter(o => o && o.pool_length_m === w.pool_length_m && o.sub_sport === w.sub_sport), o => (o.pace_min_per_100m ? paceToSeconds(o.pace_min_per_100m) : null));
+  const cmpDef = { unit: "", dec: 0, better: null, noise: 2 };
   let compare = null;
   if (base) {
     compare = miCompare(cmpDef, sec, base, w);
+    compare.text = compare.dir === "same" ? "wie sonst" : compare.delta > 0 ? "langsamer" : "schneller";
     compare.baseText = `sonst Ø ${secondsToPace(base.avg)} min/100 m (letzte ${base.n} Schwimmeinheiten)`;
   }
   if (!css) {
@@ -482,11 +528,11 @@ function workoutLoadInsights(w, all, profile) {
   const trimpBands = [[0, 50, "i1", "leicht"], [50, 120, "i2", "mittel"], [120, 200, "i3", "hoch"], [200, 300, "i4", "sehr hoch"], [300, 450, "i5", "extrem"]];
   out.push(make("load_trimp", "TRIMP", stats.trimp, String(stats.trimp), trimpBands,
     x => String(x), (lo, hi) => `${lo}–${hi}`,
-    "1 Stunde locker ≈ 80–100",
+    "Gesamtbelastung aus Dauer und Pulsreserve",
     "TRIMP (Trainingsimpuls) ist die gesamte Belastung der Einheit: Dauer mal Anstrengung. Harte Minuten zählen deutlich mehr als lockere – eine Minute in Zone 4 ungefähr doppelt so viel wie in Zone 2. So kann man ganz verschiedene Einheiten (kurz und hart, lang und locker) miteinander vergleichen.",
     stats.trimp >= 200
       ? "Eine große Belastung – plane danach einen lockeren Tag oder Ruhe ein, damit sich der Körper erholen kann."
-      : "Zähl die TRIMP einer Woche zusammen: Steigt die Summe von Woche zu Woche nur langsam (höchstens etwa 10 %), wirst du fitter, ohne dich zu überlasten.",
+      : "Betrachte die Belastung zusammen mit Erholung, Trainingsziel und deinem Befinden.",
     cmp("trimp", 0, 0.1)));
 
   const rates = [0.3, 0.6, 0.7, 0.8, 0.9, 1].map(miTrimpRate);
@@ -503,7 +549,7 @@ function workoutLoadInsights(w, all, profile) {
   const stressBands = [[0, 25, "i1", "leicht"], [25, 30, "i2", "mittel"], [30, 35, "i3", "fordernd"], [35, 40, "i4", "hart"], [40, 60, "i5", "sehr hart"]];
   out.push(make("load_stress", "Herzfrequenz-Stress-Score", stats.stressScore, String(stats.stressScore), stressBands,
     x => String(x), (lo, hi) => `${lo}–${hi}`,
-    "1 Stunde locker ≈ 25–28",
+    "App-interner Vergleich aus Dauer und Puls",
     "Eine eigene Zahl dieser App: Sie verbindet, wie hoch dein Puls war, mit der Dauer. Die Dauer zählt dabei gedämpft, damit sehr lange lockere Einheiten nicht allein durch ihre Länge riesig werden. Gut, um deine eigenen Einheiten untereinander zu vergleichen – nicht mit Werten anderer Apps (z. B. TSS).",
     "Nutze ihn als schnellen Vergleich: Liegt eine „lockere“ Einheit plötzlich deutlich höher als sonst, warst du müder, es war heiß oder du warst schneller unterwegs als geplant.",
     cmp("stressScore", 0, 0.08)));
@@ -533,7 +579,11 @@ function workoutMetricInsights(w, all, profile, opts = {}) {
   if (!w) return [];
   all = all || (typeof ALL !== "undefined" ? ALL : []);
   profile = profile || (typeof athleteProfile !== "undefined" ? athleteProfile : {}) || {};
-  if (!opts.whole && typeof workView === "function") {
+  if (opts.whole && typeof workSegments === "function" && workSegments(w,profile)) {
+    // Beim bewussten Wechsel auf Gesamtwerte keine Technikreferenz aus gemischten Phasen.
+    all = [];
+    w = {...w, _wholePhases:true};
+  } else if (typeof workView === "function") {
     w = workView(w, profile);
     all = all.map(o => (o ? workView(o, profile) : o));
   }
@@ -541,19 +591,36 @@ function workoutMetricInsights(w, all, profile, opts = {}) {
   const out = [];
   const add = (ins, chart) => { if (ins) out.push({ ...ins, chart }); };
   if (g === "Laufen" || w.sport_raw === "running") {
-    add(miFromDef("run_cadence", w, all), "cad");
-    add(miFromDef("run_gct", w, all), "gct");
-    add(miFromDef("run_vr", w, all), "vr");
-    add(miFromDef("run_vo", w, all), "vr");
-    add(miHrAtPace(w, all), "pace");
+    const run = miTechniqueView(w);
+    const peers = miTechniquePeers(run,all,"Laufen");
+    const env = typeof runEnvironment === "function" ? runEnvironment(w) : w.sub_sport;
+    const context = [run._runningOnly ? "Nur Laufphasen" : null, run.pace_min_per_km && run.pace_min_per_km+" min/km",
+      env && env !== "unbekannt" ? env : "Umgebung unbekannt", miTerrainText(run),
+      miPlan(w)?.intensity].filter(Boolean).join(" · ");
+    for (const [id,chart] of Object.entries({run_cadence:"cad",run_gct:"gct",run_vr:"vr",run_vo:"vr",run_step:"cad",run_balance:"gct",run_power:"power"})) {
+      const item = miFromDef(id,run,peers);
+      if (item && id === "run_step" && profile.heightCm > 0) {
+        item.rangeText += " · " + miFmt(item.value / (10*profile.heightCm)*100) + " % der Körpergröße";
+      }
+      if (item && id === "run_power" && profile.weightKg > 0) {
+        item.rangeText += " · " + miFmt(item.value/profile.weightKg,2) + " W/kg mit Profilgewicht";
+      }
+      if (item && id === "run_gct") {
+        item.rangeText += " · " + context;
+        item.change = miRunChange(run);
+      }
+      add(item,chart);
+    }
+    if (!run._mixed && !run._runningOnly) add(miHrAtPace(w, all), "pace");
   } else if (g === "Rad") {
-    add(miFromDef("ride_cadence", w, all), "cad");
+    add(miFromDef("ride_cadence",w,miTechniquePeers(w,all,g)), "cad");
     miRidePower(w, profile).forEach(ins => add(ins, "power"));
     add(miHrAtPace(w, all), (w.normalized_power_w ?? w.avg_power_w) ? "power" : "pace");
   } else if (g === "Schwimmen") {
     add(miSwimPace(w, all, profile), "pace");
-    add(miFromDef("swim_swolf", w, all), "pace");
-    if (w.avg_stroke_rate != null) add(miFromDef("swim_stroke", w, all), "pace");
+    const peers = miTechniquePeers(w,all,g);
+    add(miFromDef("swim_swolf", w, peers), "pace");
+    add(miFromDef("swim_stroke", w, peers), "pace");
   }
   add(miHrZone(w, profile, all), "hrprofile");
   add(miDecoupling(w), "hr");
@@ -566,8 +633,10 @@ function workoutMetricInsightLines(w, all, profile) {
   return workoutMetricInsights(w, all, profile).map(ins => {
     const bits = [`${ins.label}: ${ins.valueText}`];
     if (ins.verdict) bits.push(`Bereich: ${ins.verdict}${ins.rangeText ? ` (${ins.rangeText})` : ""}`);
+
     if (ins.plan) bits.push(ins.plan.text);
     if (ins.compare) bits.push(`${ins.compare.text} – ${ins.compare.baseText}`);
+    if (ins.change) bits.push(ins.change);
     return `- ${bits.join("; ")}`;
   });
 }

@@ -335,7 +335,7 @@ function buildWorkoutDetailHtml(whole) {
         <div class="chart-wrap wd-pace-chart"></div>${mi("pace")}
       </div>`}
       ${hasAlt ? `<div><h4>Höhenprofil</h4><div class="chart-wrap wd-alt-chart"></div></div>` : ""}
-      ${hasCad ? `<div><h4>Schrittfrequenz-Verlauf</h4><div class="chart-wrap wd-cad-chart"></div>${mi("cad")}</div>` : ""}
+      ${hasCad ? `<div><h4>${w.sport === "Rad" ? "Trittfrequenz" : "Schrittfrequenz"}-Verlauf</h4><div class="chart-wrap wd-cad-chart"></div>${mi("cad")}</div>` : ""}
       ${hasPower ? `<div><h4>Leistungsverlauf</h4><div class="chart-wrap wd-power-chart"></div>${mi("power")}</div>` : ""}
       ${hasGct ? `<div><h4>Bodenkontaktzeit-Verlauf</h4><div class="chart-wrap wd-gct-chart"></div>${mi("gct")}</div>` : ""}
       ${hasVr ? `<div><h4>Vertikales Verhältnis-Verlauf</h4><div class="chart-wrap wd-vr-chart"></div>${mi("vr")}</div>` : ""}
@@ -414,6 +414,7 @@ function metricInsightsHtml(list) {
       <div class="mi-head"><span class="mi-label">${esc(x.label)}</span><span class="mi-val">${esc(x.valueText)}</span>${x.verdict ? `<span class="mi-chip mi-${x.level}">${esc(x.verdict)}</span>` : ""}</div>
       ${bar(x.scale)}
       ${x.rangeText ? `<div class="mi-meta">${esc(x.rangeText)}</div>` : ""}
+      ${x.change ? `<div class="mi-meta">${esc(x.change)}</div>` : ""}
       ${x.plan ? `<div class="mi-plan mi-t-${x.plan.level}">${esc(x.plan.text)}</div>` : ""}
       ${x.compare ? `<div class="mi-cmp mi-cmp-${x.compare.dir}"><span class="mi-cmp-dir">${arrow(x.compare)} ${esc(x.compare.text)}</span> · ${esc(x.compare.baseText)}</div>` : ""}
       <details class="mi-more"><summary>Was heißt das?</summary><p>${esc(x.explain)}</p>${x.tip ? `<p><b>Tipp:</b> ${esc(x.tip)}</p>` : ""}</details>
@@ -714,7 +715,7 @@ function buildWorkoutAnalysisHtml(w) {
         </div>
       </div>
       ${state.error ? `<p class="goal-error">${escapeHtml(state.error)}</p>` : ""}
-      ${state.analysis && !state.loading && !suspect && !(state.ctx >= workoutAnalysisCtxNeeded(w)) ? `<p class="wd-analysis-old">Diese ältere Auswertung kann andere Sportarten oder Pulsspitzen falsch einordnen. Tippe auf „Neu auswerten“ für die aktuelle Zielprüfung.</p>` : ""}
+      ${state.analysis && !state.loading && !suspect && !(state.ctx >= workoutAnalysisCtxNeeded(w)) ? `<p class="wd-analysis-old">Diese ältere Auswertung berücksichtigt die neuen persönlichen Vergleichsbereiche noch nicht. Mit „Neu auswerten“ erhältst du die aktuelle Einordnung.</p>` : ""}
       ${state.analysis ? `<div class="goal-recommendation">${formatRecommendation(analysis)}</div>` : ""}
       ${typeof buildWorkoutLessonsHtml === "function" ? buildWorkoutLessonsHtml(w) : ""}
     </div>`;

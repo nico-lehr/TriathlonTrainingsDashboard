@@ -194,9 +194,18 @@ function comparisonGroupLabel(w) {
 // erfunden - dort gilt "lieber keine Vergleichsgruppe als eine falsche".
 // Ist die eigene Umgebung unbekannt (Altdaten), wird nicht gefiltert, damit
 // bestehende Auswertungen nicht ersatzlos wegfallen.
+function runEnvironment(w) {
+  const sub = [w.sub_sport, w.title, w.name, w.file].filter(Boolean).join(" ");
+  if (/laufband|treadmill/i.test(sub)) return "Laufband";
+  if (/indoor|virtuell|virtual/i.test(sub)) return "Indoor";
+  if (/trail/i.test(sub)) return "Trail";
+  return w.has_gps === true ? "Outdoor" : "unbekannt";
+}
+
 function sameComparisonGroup(ref, cand) {
   const grp = sportGroup(ref.sport);
   if (sportGroup(cand.sport) !== grp) return false;
+  if (grp === "Laufen") return runEnvironment(ref) === runEnvironment(cand);
   if (grp === "Rad") {
     const a = ref._rideEnv !== undefined ? ref._rideEnv : rideEnvironment(ref);
     if (a == null) return true;

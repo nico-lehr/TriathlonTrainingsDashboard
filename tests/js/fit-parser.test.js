@@ -26,7 +26,11 @@ test("Uhr-Werte: gefühlte Anstrengung, Gefühl, Temperatur", () => {
   assert.strictEqual(w.feel, 75);
   assert.strictEqual(w.avg_temp_c, 21);
   assert.strictEqual(w.max_temp_c, 24);
-  assert.strictEqual(w.parser_version, 5);
+  assert.strictEqual(w.parser_version, 6);
+  assert.equal(w.avg_balance_pct,50.2);
+  assert.equal(w.sub_sport,"Laufband");
+  assert.equal(w.stream.walk[0],1);
+  assert.equal(w.stream.walk.at(-1),0);
 });
 
 test("Runden: Dauer, Puls, Tempo, Art und Auslöser", () => {
@@ -51,9 +55,11 @@ test("Python-Parser liest dieselben Werte (wenn fitdecode installiert ist)", t =
   execFileSync("python3", [path.join(ROOT, "parse_fit.py"), dir, "-o", path.join(dir, "out.json")], { stdio: "ignore" });
   const py = JSON.parse(fs.readFileSync(path.join(dir, "out.json"), "utf8")).workouts[0];
   const js = parseJs(sampleRunFit());
-  for (const k of ["rpe", "feel", "avg_temp_c", "max_temp_c", "parser_version", "duration_min", "distance_km", "avg_hr"]) {
+  for (const k of ["rpe", "feel", "avg_temp_c", "max_temp_c", "parser_version", "duration_min", "distance_km", "avg_hr","avg_balance_pct","sub_sport"]) {
     assert.deepStrictEqual(py[k], js[k], k);
   }
+  assert.deepStrictEqual(py.stream.walk,js.stream.walk);
+  assert.deepStrictEqual(py.stream.balance,js.stream.balance);
   assert.deepStrictEqual(py.laps, js.laps);
   assert.deepStrictEqual(py.hr_zones, js.hr_zones);
   fs.rmSync(dir, { recursive: true, force: true });

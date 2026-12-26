@@ -139,13 +139,13 @@ test("CSS: unrealistische Testzeiten werden nicht gespeichert", () => {
 });
 
 function swim(y, m, d, pace, extra = {}) {
-  return wo("Schwimmen", y, m, d, 40, { pace_min_per_100m: pace, ...extra });
+  return wo("Schwimmen", y, m, d, 40, { pace_min_per_100m: pace, pool_length_m:25, ...extra });
 }
 
 test("Schwimmen: Pace-Trend 6 Wochen gegen die 6 Wochen davor, SWOLF falls vorhanden", () => {
   const data = [
     swim(2026, 7, 20, "2:10"),                         // älter als 12 Wochen: zählt nicht zum Trend
-    swim(2026, 8, 20, "2:06", { avg_swolf: 40 }), swim(2026, 8, 27, "2:04", { avg_swolf: 39 }),   // Fenster davor
+    swim(2026, 8, 20, "2:04", { avg_swolf: 40 }), swim(2026, 8, 27, "2:04", { avg_swolf: 39 }),   // Fenster davor
     swim(2026, 9, 10, "2:00", { avg_swolf: 37 }), swim(2026, 10, 1, "1:58"), swim(2026, 10, 12, "1:56", { avg_swolf: 36 }), // letzte 6 Wochen
     swim(2026, 10, 2, null),                           // ohne Pace: wird ignoriert
     wo("Laufen", 2026, 10, 3, 40, { pace_min_per_km: "5:00" }),
@@ -156,10 +156,12 @@ test("Schwimmen: Pace-Trend 6 Wochen gegen die 6 Wochen davor, SWOLF falls vorha
   assert.strictEqual(r.paceTrend.recentCount, 3);
   assert.strictEqual(r.paceTrend.priorCount, 2);
   assert.strictEqual(r.paceTrend.recent, 118);
-  assert.strictEqual(r.paceTrend.prior, 125);
-  assert.strictEqual(r.paceTrend.delta, -7); // 7 s je 100 m schneller
+  assert.strictEqual(r.paceTrend.prior, 124);
+  assert.strictEqual(r.paceTrend.delta, -6); // 6 s je 100 m schneller
   assert.strictEqual(r.swolfCount, 4);
   assert.strictEqual(r.swolfTrend.delta, 36.5 - 39.5);
+  data[1].pool_length_m = 50;
+  assert.equal(app.computeSwimAnalysis(data,TODAY).swolfTrend,null);
 });
 
 test("Schwimmen: zu wenig Einheiten -> kein Trend, keine Schwimmeinheit -> null", () => {

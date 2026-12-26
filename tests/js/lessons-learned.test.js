@@ -172,7 +172,7 @@ test("Fakten ohne KI: Plan, Vergleich, Empfinden, Notiz; nur neue speichern", ()
   app.__w = w;
   const facts = plain(run("buildLessonFacts(__w)"));
   assert.ok(facts.some(f => /Plan: geplant war Laufen 50 min locker – gemacht/.test(f)), facts.join("\n"));
-  assert.ok(facts.some(f => /3 ähnlichen.*6 % schneller, Puls -2.*effizienter/.test(f)), facts.join("\n"));
+  assert.ok(facts.some(f => /3 ähnlichen.*6 % schneller, Puls -2.*niedrigerem Puls/.test(f)), facts.join("\n"));
   assert.ok(facts.some(f => /RPE 6\/10.*Bewertung 4\/5/.test(f)));
   assert.ok(facts.some(f => /Eigene Notiz: „fühlte sich leicht an“/.test(f)));
 

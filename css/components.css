@@ -3063,3 +3063,7 @@ body.m-graphit .mi-cmp-worse .mi-cmp-dir, body.m-graphit .mi-t-warn { color: #ff
 .or-results { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr)); gap:12px; }
 .or-results>* { min-width:0; overflow-wrap:anywhere; }
 @media(max-width:500px){ .or-panel {padding:12px;} .or-dialog {padding:16px;} }
+
+.mi-personal { background: #167457; }
+.mi-seg.mi-personal { background: #35bd93; }
+.mi-meta + .mi-meta { margin-top: 6px; }

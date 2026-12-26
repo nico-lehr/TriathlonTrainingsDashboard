@@ -401,6 +401,17 @@ function buildCompactContext(goal, { forPlan = false, forChat = false } = {}) {
     }
   }
 
+  // Für Chat und Planung nur die jüngste Referenz, ohne weitere API-Anfrage.
+  if ((forChat || forPlan) && typeof workoutMetricInsightLines === "function") {
+    const run = recent.filter(w => w.sport === "Laufen" && !w.is_summary && w._date <= new Date())
+      .sort((a,b) => b._date-a._date)[0];
+    if (run) {
+      const technique = workoutMetricInsightLines(run).filter(l => /^- (Bodenkontaktzeit|Schrittfrequenz):/.test(l));
+      if (technique.length) lines.push("Letzter Lauf am " + fmtDate(run._date) +
+        ". Technik beschreibend, kein Idealwert und keine Korrektur aus einzelnen Abweichungen ableiten.", ...technique);
+    }
+  }
+
   // "Dein Trainingsprofil" (js/data/training-profile.js): Ziele, Beschwerden,
   // Hilfsmittel, Mobility-Rückmeldungen - fließt in jede Empfehlung und Planung.
   if (typeof trainingProfileContextLines === "function") trainingProfileContextLines().forEach(l => lines.push(l));
@@ -792,7 +803,7 @@ function buildWorkoutAnalysisContext(w, comparable) {
   // Höhenmeter indoor weglassen: simuliert, also kein verwertbarer Vergleich.
   const avgElev = indoor ? null : averageComparisonStat(comparable, "elevation_gain_m");
   if (avgElev != null && effElev != null) avgLines.push(`Ø Höhenmeter ${Math.round(avgElev)} (diese Einheit ${Math.round(effElev)})`);
-  const cadLine = cadenceComparisonLine(view, peers);
+  const cadLine = typeof workoutMetricInsightLines === "function" ? null : cadenceComparisonLine(view, peers);
   if (cadLine) avgLines.push(cadLine);
   if (avgLines.length) lines.push(avgLines.join(" | "));
 
@@ -812,7 +823,7 @@ function buildWorkoutAnalysisContext(w, comparable) {
   // Richtwerte und Vergleiche, die der Athlet in der Detailansicht sieht.
   const insightLines = typeof workoutMetricInsightLines === "function" ? workoutMetricInsightLines(w) : [];
   if (insightLines.length) {
-    lines.push("Einordnung der Messwerte (allgemeine Richtwerte + Vergleich mit früheren Einheiten desselben Athleten VOR dieser Einheit; Lauf-Dynamik hängt vom Tempo ab):");
+    lines.push("Einordnung der Messwerte (persönlicher Vergleich nur mit früheren Einheiten VOR dieser Einheit. Technik nur anhand der angegebenen Referenz einordnen, nie nach allgemeiner Norm. Ohne Referenz keine Qualitätsaussage):");
     lines.push(...insightLines);
   }
 

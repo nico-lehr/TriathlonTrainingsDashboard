@@ -561,7 +561,7 @@ async function replanFromCoachNote(note, startDate = null) {
 
 // Version des Auswertungs-Kontexts: ältere Auswertungen (ohne Zeitlinie,
 // Körperwerte, "seitdem absolviert") bekommen in der Ansicht einen Hinweis.
-const WORKOUT_ANALYSIS_CTX = 10; // Sportartspezifische Schwellen und Zielprüfung nach Abschnittsmittel
+const WORKOUT_ANALYSIS_CTX = 11; // Persönliche Technikbereiche und Verlauf
 
 function workoutAnalysisCtxNeeded(w) {
   return WORKOUT_ANALYSIS_CTX;

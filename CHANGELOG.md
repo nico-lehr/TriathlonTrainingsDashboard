@@ -4,6 +4,16 @@ Jede Version hat hier einen Abschnitt `## <Versionsnummer>` (genau wie in der
 Datei `VERSION`). Der Text darunter erscheint auf GitHub als Release-Text und
 im Dashboard unter „Was ist neu?“. Neueste Version oben.
 
+## 3.7.0
+
+**Persönliche Vergleichsbereiche für Lauftechnik, Rad und Schwimmen**
+
+- Das Dashboard ordnet Bodenkontaktzeit, Kadenz, Schrittlänge, vertikale Bewegung, Balance und Laufleistung anhand eigener früherer Trainings ein. Dafür nutzt es drei bis zehn vergleichbare Einheiten aus den letzten 120 Tagen und berücksichtigt Tempo, Trainingsstruktur und verfügbare Geländedaten. Ohne passende Referenz bleibt der Messwert neutral.
+- Bei längeren gleichmäßigen Läufen zeigt die Detailansicht die Veränderung vom ersten zum letzten Drittel. Die Auswertung trennt markierte Gehphasen und prüft die Voraussetzungen für eine Pulsdrift.
+- Trittfrequenz wird bei ähnlicher Radleistung verglichen. SWOLF und Zugfrequenz erfordern passende Bahnlänge und ähnliches Tempo.
+- Die KI erhält dieselben Technikbereiche. Ältere Analysen können über „Neu auswerten“ aktualisiert werden.
+- Ebenfalls enthalten sind die Wochenansicht ab heute und die Korrekturen für Trainingsablauf, Beschreibung und Garmin-Export aus 3.6.4 und 3.6.5.
+
 ## 3.6.5
 
 **Trainingsablauf und Uhr stimmen überein**

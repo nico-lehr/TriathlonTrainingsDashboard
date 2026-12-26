@@ -161,7 +161,8 @@ function computeSwimAnalysis(workouts, today = new Date()) {
     points,
     swolfCount: points.filter(p => p.swolf != null).length,
     paceTrend: swimWindowTrend(points, "paceSec", today),
-    swolfTrend: swimWindowTrend(points, "swolf", today),
+    swolfTrend: latest.pool_length_m > 0 ? swimWindowTrend(points.filter(p =>
+      p.workout.pool_length_m === latest.pool_length_m && Math.abs(p.paceSec - swimPaceSec(latest)) <= 8), "swolf", today) : null,
   };
 }
 
